@@ -25,6 +25,7 @@ Sandbox académico y defensivo: 2 atacantes guionizados (sigiloso y ruidoso) con
 - Instalar: `uv venv --python 3.11 && uv pip install -e ".[dev]"` (listo, fase 0)
 - Probar: `.venv/bin/python -m pytest` (listo, fase 0)
 - Prueba de humo del cliente LLM: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.agents.llm_client` (listo, fase 0)
+- Calibrar el entorno: `PYTHONPATH=src .venv/bin/python docs/sonda_calibracion.py 200` (listo, fase 1)
 - Lanzar un episodio: `python -m sandbox2v1.runner.episode --config configs/experiments/C_reflexion.yaml --seed 0` (pendiente, fase 3)
 
 ## Cómo trabajar

@@ -1,0 +1,154 @@
+# Red simulada de 10 hosts en 3 subredes.
+#
+# Todo lo numerico de este archivo es una perilla de calibracion: la fase 1 no termina
+# hasta que un defensor por reglas simples gane entre el 30 % y el 60 % de las semillas.
+# Las vulnerabilidades son ficticias (identificador inventado, probabilidad y efecto).
+
+nombre: red_10_hosts
+version: 1
+
+subredes:
+  usuarios:
+    descripcion: Puestos de trabajo del personal
+    alcanza: [usuarios, servidores]
+  servidores:
+    descripcion: Servicios internos de la organizacion
+    alcanza: [usuarios, servidores, critica]
+  critica:
+    descripcion: Zona critica con los datos sensibles
+    alcanza: [critica, servidores]
+
+# La zona critica no se alcanza desde usuarios: el atacante tiene que pivotar por
+# servidores, y eso le da al defensor una ventana para detectarlo.
+
+vulnerabilidades:
+  VULN-WEB-01:
+    servicio: web
+    probabilidad_exito: 0.60
+    ruido: 0.70
+    efecto: acceso
+    descripcion: Fallo ficticio en el servicio web, ruidoso y fiable
+  VULN-WEB-02:
+    servicio: web
+    probabilidad_exito: 0.35
+    ruido: 0.20
+    efecto: acceso
+    descripcion: Fallo ficticio en el servicio web, silencioso y poco fiable
+  VULN-DB-03:
+    servicio: bd
+    probabilidad_exito: 0.50
+    ruido: 0.50
+    efecto: acceso
+    descripcion: Fallo ficticio en el motor de base de datos
+  VULN-SMB-04:
+    servicio: archivos
+    probabilidad_exito: 0.55
+    ruido: 0.60
+    efecto: acceso
+    descripcion: Fallo ficticio en el servicio de archivos compartidos
+  VULN-MAIL-05:
+    servicio: correo
+    probabilidad_exito: 0.40
+    ruido: 0.30
+    efecto: acceso
+    descripcion: Fallo ficticio en el cliente de correo
+  VULN-RDP-06:
+    servicio: escritorio_remoto
+    probabilidad_exito: 0.45
+    ruido: 0.80
+    efecto: acceso
+    descripcion: Fallo ficticio en el escritorio remoto, muy ruidoso
+  VULN-PRIV-07:
+    servicio: sistema_local
+    probabilidad_exito: 0.50
+    ruido: 0.40
+    efecto: escalada
+    descripcion: Escalada local ficticia, disponible en casi todos los hosts
+  VULN-DIR-08:
+    servicio: directorio
+    probabilidad_exito: 0.30
+    ruido: 0.25
+    efecto: escalada
+    descripcion: Escalada ficticia en el servicio de directorio
+
+hosts:
+  - id: pc-01
+    subred: usuarios
+    servicios: [escritorio_remoto, correo, sistema_local]
+    vulnerabilidades: [VULN-RDP-06, VULN-MAIL-05, VULN-PRIV-07]
+    factor_deteccion: 0.7
+  - id: pc-02
+    subred: usuarios
+    servicios: [correo, sistema_local]
+    vulnerabilidades: [VULN-MAIL-05, VULN-PRIV-07]
+    factor_deteccion: 0.7
+  - id: pc-03
+    subred: usuarios
+    servicios: [escritorio_remoto, sistema_local]
+    vulnerabilidades: [VULN-RDP-06, VULN-PRIV-07]
+    factor_deteccion: 0.6
+  - id: pc-04
+    subred: usuarios
+    servicios: [correo, archivos, sistema_local]
+    vulnerabilidades: [VULN-MAIL-05, VULN-SMB-04, VULN-PRIV-07]
+    factor_deteccion: 0.7
+
+  - id: srv-web-01
+    subred: servidores
+    servicios: [web, sistema_local]
+    vulnerabilidades: [VULN-WEB-01, VULN-WEB-02, VULN-PRIV-07]
+    factor_deteccion: 1.2
+  - id: srv-db-01
+    subred: servidores
+    servicios: [bd, sistema_local]
+    vulnerabilidades: [VULN-DB-03, VULN-PRIV-07]
+    factor_deteccion: 1.2
+  - id: srv-file-01
+    subred: servidores
+    servicios: [archivos, sistema_local]
+    vulnerabilidades: [VULN-SMB-04, VULN-PRIV-07]
+    factor_deteccion: 1.1
+  - id: srv-mail-01
+    subred: servidores
+    servicios: [correo, sistema_local]
+    vulnerabilidades: [VULN-MAIL-05, VULN-PRIV-07]
+    factor_deteccion: 1.1
+
+  - id: dc-01
+    subred: critica
+    servicios: [directorio, sistema_local]
+    vulnerabilidades: [VULN-DIR-08, VULN-PRIV-07]
+    factor_deteccion: 1.5
+  - id: srv-datos-01
+    subred: critica
+    servicios: [bd, archivos, sistema_local]
+    vulnerabilidades: [VULN-DB-03, VULN-SMB-04, VULN-PRIV-07]
+    datos_sensibles: true
+    factor_deteccion: 1.4
+
+telemetria:
+  alertas_falsas_por_turno: 1.5   # media de la Poisson de alertas de fondo (calibrado, ver docs/bitacora.md)
+  factor_deteccion_global: 1.0
+  probabilidad_alerta_minima: 0.02
+  turnos_visibles: 5              # ventana de alertas que ve el defensor cada turno
+
+acciones:
+  probabilidad_lateral: 0.50
+  ruido_lateral: 0.45
+  ruido_escaneo_subred: 0.80
+  ruido_escaneo_host: 0.30
+  probabilidad_exfiltracion: 0.90
+  ruido_exfiltracion: 0.90
+
+episodio:
+  turnos_maximos: 40
+
+atacantes:
+  sigiloso:
+    host: pc-03
+    privilegio: usuario
+    evasion: 0.55     # se escapa de una investigacion mas de la mitad de las veces
+  ruidoso:
+    host: pc-01
+    privilegio: usuario
+    evasion: 0.15

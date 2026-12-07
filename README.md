@@ -28,6 +28,7 @@ Las cifras de `docs/modelos_nvidia.md` se vuelven a medir con las sondas de la m
 .venv/bin/python docs/sonda_catalogo.py     # modelos invocables + interruptor de razonamiento
 .venv/bin/python docs/sonda_limites.py      # embed, rerank y ráfaga en paralelo
 .venv/bin/python docs/sonda_secuencial.py   # ritmo secuencial sostenido
+PYTHONPATH=src .venv/bin/python docs/sonda_calibracion.py 200   # calibración del entorno (sin red)
 ```
 
 ## Instalar
@@ -61,7 +62,7 @@ funciona sin él, puedes omitirlo.
 | Fase | Qué | Estado |
 | --- | --- | --- |
 | 0 | Esqueleto, cliente LLM con caché, protocolo | **terminada** (7-dic-2026): prueba de humo en verde, 11 pruebas pasan |
-| 1 | Entorno simulado: motor, red, telemetría, atacantes | pendiente |
+| 1 | Entorno simulado: motor, red, telemetría, atacantes | **terminada** (7-dic-2026): calibrado en 54 %, 33 pruebas pasan |
 | 2 | Línea base: defensor LLM sin memoria y métricas | pendiente |
 | 3 | Bucle de reflexión y memoria (A/B/C) | pendiente |
 | 4 | Evaluación: 3 condiciones × 5 semillas × 15 episodios | pendiente |

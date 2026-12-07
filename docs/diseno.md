@@ -3,8 +3,8 @@
 Cómo está construido el sistema y por qué. `PLAN.md` dice qué se construye y en qué orden; este
 documento explica las decisiones de arquitectura. `docs/protocolo.md` cubre el experimento.
 
-Estado: la fase 0 está terminada. Las secciones marcadas **(por construir)** describen el diseño
-acordado, no código que exista ya.
+Estado: las fases 0 y 1 están terminadas. Las secciones marcadas **(por construir)** describen el
+diseño acordado, no código que exista ya.
 
 ## 1. La idea en un párrafo
 
@@ -52,13 +52,14 @@ la siguiente exista todavía.
 
 | Módulo | Responsabilidad | Estado |
 | --- | --- | --- |
-| `env/network.py` | `Host`, `Subred`, `Servicio`, `VulnFicticia` | por construir (fase 1) |
-| `env/actions.py` | catálogo cerrado de acciones; valida objetivo y precondiciones | por construir (fase 1) |
-| `env/telemetry.py` | alertas por acción según su ruido, más falsos positivos de fondo | por construir (fase 1) |
-| `env/engine.py` | turnos, aplica acciones, guarda el estado verdadero, decide el fin | por construir (fase 1) |
-| `env/observation.py` | vista parcial por agente, en texto y en JSON | por construir (fase 1) |
-| `agents/base.py` | interfaz `Agent.act(observacion) -> accion` | por construir (fase 1) |
-| `agents/scripted_attackers.py` | atacante sigiloso y atacante ruidoso | por construir (fase 1) |
+| `env/network.py` | `Host`, `Subred`, `Vulnerabilidad`, validación del escenario | **listo (fase 1)** |
+| `env/actions.py` | catálogo cerrado; los validadores impiden construir una acción mal formada | **listo (fase 1)** |
+| `env/telemetry.py` | alertas por acción según su ruido, más falsos positivos de fondo | **listo (fase 1)** |
+| `env/engine.py` | turnos, aplica acciones, guarda el estado verdadero, decide el fin | **listo (fase 1)** |
+| `env/observation.py` | vista parcial por agente, en texto y en JSON | **listo (fase 1)** |
+| `agents/base.py` | protocolo `Agente.actuar(observacion) -> accion` | **listo (fase 1)** |
+| `agents/scripted_attackers.py` | una política guiada por perfil: sigiloso y ruidoso | **listo (fase 1)** |
+| `agents/baseline_defenders.py` | pasivo, aísla-todo y por reglas: las varas de la calibración | **listo (fase 1)** |
 | `agents/llm_defender.py` | prompt, llamada, validación Pydantic, reintento | por construir (fase 2) |
 | `agents/llm_client.py` | `chat`, `embed`, `rerank` con caché, límite y reintentos | **listo (fase 0)** |
 | `memory/schema.py` | modelos Pydantic de `Episodio` y `Reflexion` | por construir (fase 3) |
@@ -166,6 +167,63 @@ recuperadas.
 La regla es que **toda tabla del informe se reconstruye desde esos JSONL sin volver a llamar al
 LLM**. De ahí se sigue que ninguna cifra se escribe a mano en ningún documento, y que si una cifra
 no sale de un JSONL, no se publica.
+
+## 8.b El entorno simulado (fase 1)
+
+### Topología y por qué obliga a pivotar
+
+Tres subredes: `usuarios` alcanza `usuarios` y `servidores`; `servidores` alcanza todo; `critica`
+alcanza `critica` y `servidores`. **Desde un puesto de usuario no se toca la zona crítica.** El
+atacante tiene que tomar un servidor primero, y ese salto es la ventana de detección del defensor.
+Si `usuarios` alcanzara `critica`, el episodio se decidiría en los primeros turnos y no habría nada
+que medir.
+
+Los 10 hosts llevan un `factor_deteccion` propio: 0,6-0,7 en los puestos de usuario y 1,1-1,5 en
+servidores y zona crítica. Eso le da al atacante sigiloso una razón concreta para demorarse abajo.
+
+### Dos correcciones que salieron de medir, no de diseñar
+
+| Problema medido | Causa | Corrección |
+| --- | --- | --- |
+| El episodio terminaba en **9 turnos** y los dos atacantes se comportaban casi igual | `moverse_lateral` permitía pivotar a un host nunca visto: el atacante saltaba de subred en subred sin reconocimiento y los perfiles no se distinguían | Usar credenciales exige haber **descubierto** el destino. Eso fuerza el escaneo, que es justo lo que separa al sigiloso (sondea un host) del ruidoso (barre la subred entera y enciende cada host) |
+| El defensor por reglas terminaba con **0,0 falsos positivos** y ganaba el 70 % | `investigar_host` devolvía la verdad con certeza absoluta, así que «investigar y aislar solo lo confirmado» era infalible y el sigiloso no era sigiloso | Cada atacante tiene una `evasion`: probabilidad de que una investigación no lo vea aunque esté presente. Sigiloso 0,55; ruidoso 0,15 |
+
+La evasión es la que hace que la métrica de falsos positivos tenga sentido: con investigación
+infalible, ninguna defensa competente podía equivocarse nunca y la precisión dejaba de medir nada.
+
+### Calibración
+
+La puerta de salida de la fase 1 no es código, es un número. Medido con
+`docs/sonda_calibracion.py` sobre **200 semillas**:
+
+| Defensor | Gana | Turnos | Hosts comprometidos | Falsos positivos | Turno de detección |
+| --- | --- | --- | --- | --- | --- |
+| `pasivo` (nunca actúa) | **0 %** | 24,1 | 7,8 | 0,0 | — |
+| `reglas` (investiga por sospecha, aísla lo confirmado) | **54 %** | 29,5 | 2,4 | 0,0 | 9,8 |
+| `aisla_todo` | **100 %** | 9,0 | 0,0 | 5,2 | 6,6 |
+
+El 54 % cae dentro de la banda de 30-60 % que exige el plan, así que hay margen para medir mejora en
+las dos direcciones. El techo (`aisla_todo`) es deliberadamente degenerado: el simulador no cobra
+nada por dejar sin servicio un host sano, de modo que aislarlo todo gana siempre a cambio de 5,2
+falsos positivos. Esa es la tensión que la métrica de precisión tiene que capturar.
+
+Un hallazgo negativo que vale anotar: **subir el ruido de fondo casi no debilita al defensor por
+reglas** (61 % → 47 % al duplicarlo de 0,8 a 2,0 alertas falsas por turno). El motivo es que las
+alertas falsas se reparten uniformes entre los 10 hosts mientras el ataque concentra las suyas en
+pocos, así que el máximo de sospecha sigue destacando. Ahogar en ruido no es una perilla de
+dificultad eficaz en este diseño; las que sí mueven la aguja son la evasión y el alcance entre
+subredes.
+
+### Qué ve cada quien
+
+El defensor recibe el inventario de su propia red —la administra, conocerla no es fuga—, las alertas
+de los últimos 5 turnos **sin el campo `es_falsa`**, el resultado de las investigaciones que él mismo
+pidió y el rastro de sus propias acciones. Nada más. Una prueba fija la lista blanca de campos de
+`ObservacionDefensor`, así que agregar un campo que filtre verdad rompe la suite.
+
+Las alertas falsas usan los **mismos tipos y severidades** que las verdaderas y pueden caer sobre
+cualquier host, comprometido o no. Si las falsas sólo cayeran sobre hosts limpios, cualquier alerta
+probaría compromiso y la detección sería trivial.
 
 ## 9. Riesgos de diseño
 

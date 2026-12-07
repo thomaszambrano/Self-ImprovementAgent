@@ -1,0 +1,5 @@
+# Atacante ruidoso: escanea todo, explota rapido, genera muchas alertas.
+nombre: ruidoso
+ritmo: 1.0
+preferencia_vuln: probabilidad_alta   # ordena candidatas por probabilidad descendente
+escaneo: subred                       # barre subredes completas

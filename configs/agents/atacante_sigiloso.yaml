@@ -1,0 +1,5 @@
+# Atacante sigiloso: pocas acciones, vulnerabilidades de bajo ruido, avanza lento.
+nombre: sigiloso
+ritmo: 0.55                     # probabilidad de actuar en un turno dado
+preferencia_vuln: ruido_bajo    # ordena candidatas por ruido ascendente
+escaneo: host                   # escanea de a un host, nunca una subred entera
