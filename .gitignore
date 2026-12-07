@@ -1,0 +1,16 @@
+.env
+runs/
+.cache/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
+*.sqlite
+*.sqlite3
+*.db
+.DS_Store

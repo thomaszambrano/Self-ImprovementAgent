@@ -1,0 +1,37 @@
+# CLAUDE.md · Sandbox 2v1 con defensor que se automejora
+
+## Qué es
+Sandbox académico y defensivo: 2 atacantes guionizados (sigiloso y ruidoso) contra 1 defensor LLM, en una red simulada de ~10 hosts. Tras cada episodio el defensor escribe una reflexión, la guarda en memoria y la recupera en el siguiente. Pregunta: ¿la reflexión (C) mejora la defensa frente a sin memoria (A) y memoria cruda (B)?
+
+## Fuente de verdad
+- Lee `PLAN.md` antes de construir. Trabaja una fase a la vez (0 a 5) y no pases a la siguiente sin cumplir su "Terminado cuando".
+- Si algo contradice el plan, pregunta antes de cambiarlo.
+
+## Alcance (no negociable)
+- Vulnerabilidades ficticias (nombre, probabilidad, efecto) y acciones de un catálogo cerrado. Nada de exploits, payloads, comandos reales ni tráfico fuera del simulador.
+- El estado verdadero nunca llega al defensor; solo ve lo que entrega `observation.py`.
+
+## Convenciones técnicas
+- Python 3.11, Pydantic, pytest. Paquete `src/sandbox2v1/` con la estructura de carpetas de `PLAN.md`; escenarios y experimentos en `configs/` (YAML).
+- Semilla fija en todo experimento; la memoria nunca cruza semillas ni condiciones.
+- Cada episodio se guarda en `runs/` (JSONL) con semilla, modelo exacto, versión de prompt y turnos. Prompts versionados en `prompts/`.
+
+## Modelos y claves
+- Endpoints de NVIDIA (build.nvidia.com, compatibles con OpenAI) vía `llm_client.py`, con caché y reintentos. Modelo siempre como parámetro de configuración (`configs/modelos.yaml`).
+- Los Nemotron 3.5 razonan por defecto y eso cuesta ~14× más tokens de salida. Las llamadas van con `pensar=False` salvo que haya una razón medida para lo contrario (ver `docs/modelos_nvidia.md`).
+- Clave en la variable de entorno `NVIDIA_API_KEY` (`.env`, ignorado por git). Nunca en el código ni en commits.
+
+## Comandos
+- Instalar: `uv venv --python 3.11 && uv pip install -e ".[dev]"` (listo, fase 0)
+- Probar: `.venv/bin/python -m pytest` (listo, fase 0)
+- Prueba de humo del cliente LLM: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.agents.llm_client` (listo, fase 0)
+- Lanzar un episodio: `python -m sandbox2v1.runner.episode --config configs/experiments/C_reflexion.yaml --seed 0` (pendiente, fase 3)
+
+## Cómo trabajar
+- Explica en español las decisiones de diseño. Pide confirmación antes de cambios grandes (estructura, esquemas, métricas, dependencias).
+- Nunca inventes resultados de experimentos: toda cifra sale de un JSONL en `runs/`.
+
+## Skills del proyecto
+- `correr-experimento-2v1`: al lanzar o repetir corridas de condiciones × semillas y armar tablas.
+- `bucle-reflexion-defensor`: al tocar reflexión, memoria, recuperación o utilidad de lecciones.
+- `guardia-alcance-defensivo`: antes de añadir acciones, vulnerabilidades o atacantes, para verificar que siguen siendo abstractos.

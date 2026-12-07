@@ -1,0 +1,32 @@
+# Registro de modelos. Todo codigo toma el modelo de aqui, nunca escrito a mano.
+# Verificado contra build.nvidia.com el 7 de diciembre de 2026 (ver docs/modelos_nvidia.md).
+
+base_url: https://integrate.api.nvidia.com/v1
+rerank_url: https://ai.api.nvidia.com/v1/retrieval/{publicador}/{modelo}/reranking
+
+temperatura: 0.2          # fijada por la fase 0 para reducir ruido entre corridas
+max_tokens: 1024
+
+# Los Nemotron 3.5 razonan por defecto y vuelcan todo en reasoning_content.
+# Medido el 7-dic-2026: la misma decision cuesta 1183 tokens de salida con
+# razonamiento y 63 sin el. El bucle del defensor va con pensar=False; se puede
+# activar por llamada (p. ej. en la reflexion de fin de episodio) con pensar=True.
+pensar_por_defecto: false
+rpm: 30                   # por debajo de los ~40 rpm que reportan terceros
+
+roles:
+  defensor: nvidia/nemotron-3.5-lightning-30b-a3b
+  defensor_pequeno: nvidia/nemotron-3.5-bolt-e4b      # ablacion de la fase 4
+  atacante_llm: nvidia/nemotron-3.5-lightning-30b-a3b # fase 5, opcional
+  embed: nvidia/nemotron-3.5-embed-8b
+  rerank: nvidia/nemotron-3.5-rerank-8b
+
+# Candidatos de reserva si un endpoint desaparece o se vuelve de pago.
+reservas:
+  defensor:
+    - nvidia/nemotron-3-super-120b-a12b
+    - nvidia/nvidia-nemotron-nano-9b-v2
+  embed:
+    - nvidia/nemotron-3.5-embed-1b
+  rerank:
+    - nvidia/nemotron-3.5-rerank-1b
