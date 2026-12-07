@@ -1,5 +1,9 @@
 # Registro de modelos. Todo codigo toma el modelo de aqui, nunca escrito a mano.
-# Verificado contra build.nvidia.com el 7 de diciembre de 2026 (ver docs/modelos_nvidia.md).
+#
+# Verificado el 7 de diciembre de 2026 contra GET https://integrate.api.nvidia.com/v1/models
+# con la clave del proyecto: devolvio 32 modelos invocables. Ver docs/modelos_nvidia.md.
+# Los de reranking NO salen en esa lista porque viven en otro host (ai.api.nvidia.com);
+# se comprobaron llamandolos uno por uno.
 
 base_url: https://integrate.api.nvidia.com/v1
 rerank_url: https://ai.api.nvidia.com/v1/retrieval/{publicador}/{modelo}/reranking
@@ -7,26 +11,33 @@ rerank_url: https://ai.api.nvidia.com/v1/retrieval/{publicador}/{modelo}/reranki
 temperatura: 0.2          # fijada por la fase 0 para reducir ruido entre corridas
 max_tokens: 1024
 
+# Medido el 7-dic-2026: 45 llamadas secuenciales seguidas dieron 45 exitos y cero 429
+# a 54,8 llamadas por minuto. El limite real es de CONCURRENCIA, no de ritmo: 90
+# llamadas en paralelo dieron 28 exitos y 62 rechazos, con el primer 429 tras 1 exito.
+# Conclusion: los episodios corren en secuencia, nunca en paralelo.
+rpm: 60
+
 # Los Nemotron 3.5 razonan por defecto y vuelcan todo en reasoning_content.
-# Medido el 7-dic-2026: la misma decision cuesta 1183 tokens de salida con
-# razonamiento y 63 sin el. El bucle del defensor va con pensar=False; se puede
-# activar por llamada (p. ej. en la reflexion de fin de episodio) con pensar=True.
+# Medido: la misma decision cuesta 1183 tokens de salida con razonamiento y 46 sin el.
+# El bucle del defensor va con pensar=False; se puede activar por llamada (p. ej. en la
+# reflexion de fin de episodio) con pensar=True.
 pensar_por_defecto: false
-rpm: 30                   # por debajo de los ~40 rpm que reportan terceros
 
 roles:
   defensor: nvidia/nemotron-3.5-lightning-30b-a3b
   defensor_pequeno: nvidia/nemotron-3.5-bolt-e4b      # ablacion de la fase 4
   atacante_llm: nvidia/nemotron-3.5-lightning-30b-a3b # fase 5, opcional
-  embed: nvidia/nemotron-3.5-embed-8b
-  rerank: nvidia/nemotron-3.5-rerank-8b
+  embed: nvidia/nemotron-3.5-embed-8b                 # 4096 dimensiones, comprobado
+  rerank: nvidia/nemotron-3.5-rerank-8b               # devuelve logit, no puntaje 0-1
 
-# Candidatos de reserva si un endpoint desaparece o se vuelve de pago.
+# Reservas, todas confirmadas en la lista de 32 el 7-dic-2026.
 reservas:
   defensor:
-    - nvidia/nemotron-3-super-120b-a12b
-    - nvidia/nvidia-nemotron-nano-9b-v2
+    - nvidia/nemotron-3-ultra-550b-a55b               # el mayor disponible
+    - minimaxai/minimax-m3.1-flash
+    - z-ai/glm-5.3-flash
   embed:
     - nvidia/nemotron-3.5-embed-1b
+    - nvidia/llama-3.2-nv-embedqa-1b-v1
   rerank:
-    - nvidia/nemotron-3.5-rerank-1b
+    - nvidia/nemotron-3.5-rerank-1b                   # comprobado, tambien responde

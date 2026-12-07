@@ -1,6 +1,7 @@
 # Protocolo experimental · sandbox 2v1 con defensor que se automejora
 
-Versión 1 · 7 de diciembre de 2026 · **Borrador para revisar con el profesor antes de la fase 1**
+Versión 2 · 7 de diciembre de 2026 · **Protocolo vigente.** El dueño del proyecto tiene autonomía
+sobre estas decisiones; no hay una revisión externa pendiente que bloquee la fase 1.
 
 ## 1. Pregunta de investigación
 
@@ -92,7 +93,7 @@ es bajo: los resultados se presentan como **evidencia preliminar**, nunca como u
 
 ## 7. Presupuesto de llamadas
 
-Confirmado con el usuario: **solo endpoints gratuitos de build.nvidia.com** (ver `docs/modelos_nvidia.md`).
+Decidido: **solo endpoints gratuitos de build.nvidia.com** (ver `docs/modelos_nvidia.md`).
 
 | Concepto | Cálculo | Llamadas |
 | --- | --- | --- |
@@ -102,13 +103,18 @@ Confirmado con el usuario: **solo endpoints gratuitos de build.nvidia.com** (ver
 | Reranking | 2 × 225 | ~450 |
 | **Total** | | **~10 000** |
 
-A un límite reportado de ~40 llamadas por minuto y con un cliente limitado a 30, el piso teórico
-es de unas 6 horas de reloj. Plan de contingencia, en este orden: (1) caché, (2) correr de noche,
-(3) bajar a 10 episodios por secuencia, (4) bajar a 3 semillas, (5) defensor pequeño (Bolt E4B).
+**Tiempo de reloj, medido y no estimado.** 45 llamadas secuenciales seguidas dieron 45 éxitos a
+54,8 llamadas por minuto, con latencia mediana de 0,87 s. A ese ritmo las ~10 000 llamadas de la
+fase 4 son **~3,0 horas**. El presupuesto no es el problema que el plan temía.
 
-**Tokens, medidos en la fase 0 y no estimados.** Una decisión del defensor en el turno 4 costó
-246 tokens de entrada y 63 de salida con el razonamiento apagado. El historial del episodio crece,
-así que el promedio por turno será mayor; se mide de verdad en la fase 2.
+El límite del endpoint es de **concurrencia**, no de ritmo: 90 llamadas en paralelo dieron 28
+éxitos y 62 rechazos. Por eso los episodios corren en secuencia y no se paralelizan semillas ni
+condiciones. Plan de contingencia si el acceso empeora, en este orden: (1) caché, (2) correr de
+noche, (3) bajar a 10 episodios por secuencia, (4) bajar a 3 semillas, (5) defensor pequeño.
+
+**Tokens, medidos en la fase 0 y no estimados.** Una decisión del defensor cuesta ~246 tokens de
+entrada y **46 de salida** con el razonamiento apagado (promedio de 45 llamadas). El historial del
+episodio crece, así que el promedio por turno será mayor; se mide de verdad en la fase 2.
 
 El defensor es un modelo de razonamiento y razona por defecto: con el razonamiento activo la misma
 decisión costó **1183 tokens de salida en vez de 63**. Por eso el bucle del defensor corre con
@@ -124,21 +130,30 @@ decisión costó **1183 tokens de salida en vez de 63**. Por eso el bucle del de
 - Si en el futuro se acerca el entorno a algo real (Docker), se diseña primero el aislamiento sin
   salida a internet y se avisa antes de implementarlo.
 
-## 9. Supuestos pendientes de confirmar con el profesor
+## 9. Decisiones tomadas y qué las haría cambiar
 
-| # | Supuesto | Qué cambia si la respuesta es otra |
-| --- | --- | --- |
-| 1 | Enfoque de agentes LLM, no RL | Con RL se usa CybORG CAGE 4 y la reflexión pasa a ser una capa opcional: crece la fase 1, se reduce la fase 3 |
-| 2 | Solo endpoints gratuitos de NVIDIA | Con presupuesto de pago: más semillas y episodios, y modelo grande también para los atacantes |
-| 3 | Semestre de ~14 semanas, 10-12 h/semana | Con 8-10 semanas se cae la fase 5 y luego las ablaciones; con 16+ se adelanta la fase 5 y se agrega el cyber range en Docker |
-| 4 | Métrica principal = detección del atacante sigiloso | Si el profesor prefiere hosts comprometidos, cambia la prueba estadística principal (no el código) |
-| 5 | 5 semillas es suficiente como evidencia preliminar | Si pide significancia real, hacen falta ~20 semillas y eso excede el endpoint gratuito |
+No son supuestos pendientes: son decisiones del dueño del proyecto. Se listan con su motivo y con
+la señal concreta que obligaría a revisarlas, para que una decisión futura no se tome por inercia.
 
-## 10. Decisiones ya tomadas (fase 0)
+| # | Decisión | Por qué | Qué la haría cambiar |
+| --- | --- | --- | --- |
+| 1 | Agentes LLM, no aprendizaje por refuerzo | La automejora viene de la memoria, no de actualizar pesos. Es lo que la pregunta de investigación mide | Si la reflexión no mueve ninguna métrica en la fase 3, la alternativa es un defensor RL sobre CybORG CAGE 4 con la reflexión como capa opcional |
+| 2 | Solo endpoints gratuitos de NVIDIA | Decisión de presupuesto. Ya está medido que alcanza: ~3 h de reloj para las 10 000 llamadas de la fase 4 | Que NVIDIA corte el acceso o retire el modelo. Hay reservas verificadas en `configs/modelos.yaml` y precedente de retiro (HTTP 410 del reranker viejo) |
+| 3 | Simulador propio, ~10 hosts, no adaptar uno existente | Control de los dos perfiles de atacante y observaciones en texto desde el inicio | Si el motor se atrasa más de una semana sobre el calendario, el plan B es envolver CyberBattleSim y alternar turnos para simular el segundo atacante |
+| 4 | Métrica principal: turnos hasta detectar al atacante **sigiloso** | El ruidoso se detecta casi siempre por volumen de alertas; ahí una lección pasada no cambia la decisión. El sigiloso es donde la memoria puede importar | Si en la fase 2 el sigiloso resulta indetectable para todas las condiciones, no hay margen de medición y pasa a ser hosts comprometidos |
+| 5 | 5 semillas, reportadas como evidencia preliminar | Es lo que cabe en el presupuesto de llamadas con 15 episodios por secuencia | Si una diferencia se ve grande y limpia, vale subir semillas antes que episodios: la varianza entre semillas es la que domina |
+| 6 | Defensor sin razonamiento (`pensar=False`) | Medido: razonar cuesta ~14× más tokens de salida y el costo por decisión no está acotado | Si el defensor sin razonar comete errores de formato o decisiones absurdas de forma sistemática en la fase 2, se prueba con razonamiento en un subconjunto y se compara el costo |
+| 7 | Calendario de 14 semanas, fase 5 opcional | Es el calendario del plan | Si el tiempo real se acorta, cae primero la fase 5 y después las ablaciones de la fase 4. El orden está decidido de antemano para no improvisarlo bajo presión |
+
+## 10. Decisiones técnicas de la fase 0
 
 - Python 3.11, Pydantic para esquemas, pytest para pruebas, `uv` para el entorno.
 - Temperatura 0.2, registrada en cada episodio.
 - Cliente propio sobre `httpx` en vez del SDK de OpenAI: el reranker de NVIDIA está en otro host
-  y los modelos Nemotron devuelven `reasoning_content` además de `content`.
+  (`ai.api.nvidia.com`) y los modelos Nemotron devuelven `reasoning_content` además de `content`.
 - Caché en disco por hash del pedido, con versión (`VERSION_CACHE`) para poder invalidarla a propósito.
+  El valor de `pensar` entra en la clave, así que las respuestas con y sin razonamiento no se mezclan.
 - El modelo nunca está escrito en el código: sale de `configs/modelos.yaml`.
+- **Los episodios corren en secuencia, nunca en paralelo.** El límite del endpoint es de
+  concurrencia: 90 llamadas en paralelo dieron 62 rechazos, mientras 45 seguidas dieron cero.
+  Está medido en `docs/modelos_nvidia.md` §4.

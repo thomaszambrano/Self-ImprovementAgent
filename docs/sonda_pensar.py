@@ -1,6 +1,6 @@
 """Sonda: se puede apagar el razonamiento de nemotron-3.5-lightning?"""
-import sys
-sys.path.insert(0, "src")
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from sandbox2v1.agents.llm_client import ClienteNVIDIA, cargar_config, modelo_de_rol
 
 cli = ClienteNVIDIA(cargar_config())

@@ -25,7 +25,7 @@ import yaml
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 RAIZ = Path(__file__).resolve().parents[3]
 CONFIG_MODELOS = RAIZ / "configs" / "modelos.yaml"
@@ -196,7 +196,9 @@ class ClienteNVIDIA:
     ) -> RespuestaChat:
         # Los Nemotron 3.5 razonan por defecto y vuelcan todo en `reasoning_content`:
         # medido el 7-dic-2026, la misma decision cuesta 1183 tokens de salida con
-        # razonamiento y 84 sin el. Por eso el bucle del defensor va con pensar=False.
+        # razonamiento y 46 sin el. Por eso el bucle del defensor va con pensar=False.
+        # Se mandan las dos llaves porque la documentada es `enable_thinking` y
+        # `thinking` tambien funciona; probado el 7-dic-2026, mandar ambas no falla.
         cuerpo: dict[str, Any] = {
             "model": modelo,
             "messages": mensajes,
@@ -204,7 +206,7 @@ class ClienteNVIDIA:
             "max_tokens": max_tokens or self.max_tokens,
             "top_p": top_p,
             "stream": False,
-            "chat_template_kwargs": {"thinking": pensar},
+            "chat_template_kwargs": {"thinking": pensar, "enable_thinking": pensar},
         }
         if formato_json:
             cuerpo["response_format"] = {"type": "json_object"}

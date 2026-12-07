@@ -117,8 +117,8 @@ def test_pensar_viaja_en_el_cuerpo_y_cambia_la_huella(cli, monkeypatch):
     sin = cli.chat("nvidia/x", MENSAJES)
     con = cli.chat("nvidia/x", MENSAJES, pensar=True)
 
-    assert cuerpos[0]["chat_template_kwargs"] == {"thinking": False}
-    assert cuerpos[1]["chat_template_kwargs"] == {"thinking": True}
+    assert cuerpos[0]["chat_template_kwargs"] == {"thinking": False, "enable_thinking": False}
+    assert cuerpos[1]["chat_template_kwargs"] == {"thinking": True, "enable_thinking": True}
     assert sin.huella != con.huella, "razonar o no debe ser parte de la clave de cache"
 
 

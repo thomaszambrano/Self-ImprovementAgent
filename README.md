@@ -16,9 +16,19 @@ comandos reales ni tráfico fuera del simulador.
 | Archivo | Qué contiene |
 | --- | --- |
 | [`PLAN.md`](PLAN.md) | Fuente de verdad: las 6 fases, la estructura y el esquema de memoria |
-| [`docs/protocolo.md`](docs/protocolo.md) | Protocolo experimental: pregunta, condiciones, métricas (borrador para el profesor) |
-| [`docs/modelos_nvidia.md`](docs/modelos_nvidia.md) | Qué se verificó del catálogo de NVIDIA y qué sigue pendiente |
+| [`docs/protocolo.md`](docs/protocolo.md) | El experimento: pregunta, condiciones A/B/C, métricas, presupuesto |
+| [`docs/diseno.md`](docs/diseno.md) | La arquitectura y por qué está así |
+| [`docs/modelos_nvidia.md`](docs/modelos_nvidia.md) | Qué modelos se pueden llamar y los límites reales, medidos |
+| [`docs/bitacora.md`](docs/bitacora.md) | Qué se hizo, qué se decidió y qué se rompió, por semana |
 | [`CLAUDE.md`](CLAUDE.md) | Convenciones de trabajo |
+
+Las cifras de `docs/modelos_nvidia.md` se vuelven a medir con las sondas de la misma carpeta:
+
+```bash
+.venv/bin/python docs/sonda_catalogo.py     # modelos invocables + interruptor de razonamiento
+.venv/bin/python docs/sonda_limites.py      # embed, rerank y ráfaga en paralelo
+.venv/bin/python docs/sonda_secuencial.py   # ritmo secuencial sostenido
+```
 
 ## Instalar
 
@@ -61,6 +71,14 @@ funciona sin él, puedes omitirlo.
 
 El modelo nunca está escrito en el código: sale de [`configs/modelos.yaml`](configs/modelos.yaml).
 Temperatura fija en 0.2 y se registra el nombre exacto del modelo que devuelve el endpoint.
+
+Dos cosas medidas en la fase 0 que conviene saber antes de tocar nada:
+
+- **El defensor es un modelo de razonamiento y razona por defecto.** Si no se apaga, gasta todos los
+  tokens pensando y devuelve una respuesta vacía. Las llamadas van con `pensar=False`; razonar cuesta
+  ~14× más tokens de salida y el costo por decisión no está acotado.
+- **Los episodios corren en secuencia, nunca en paralelo.** El límite del endpoint es de concurrencia:
+  90 llamadas en paralelo dan 62 rechazos; 45 seguidas dan cero, a 54,8 por minuto.
 
 | Variable de entorno | Para qué |
 | --- | --- |
