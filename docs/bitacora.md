@@ -334,3 +334,46 @@ sepa. Ese es el punto ciego, y es la variable que la fase 3 quiere mover.
 **Pendiente, y cuesta.** Los 20 episodios de la condición A se grabaron antes de que
 existiera la foto, así que el visor los abre con un aviso y sin estado. Rehacerlos son
 ~905.355 tokens de API; no se hace sin decidirlo a propósito.
+
+## Semana 3 · 8 de diciembre de 2026 · El almacén de memoria, antes de gastar un token
+
+La fase 3 tiene cuatro pasos y solo dos de ellos llaman al modelo. Se hicieron primero los
+otros dos: el esquema de la memoria y las tres configuraciones. Así, cuando llegue el
+momento de pagar las llamadas de reflexión y recuperación, lo que se paga es solo eso y no
+el descubrimiento de que la tabla estaba mal.
+
+**La condición A no lee la memoria, y es una prueba.** El «Terminado cuando» de la fase lo
+pide literalmente. Para que sea comprobable de un vistazo, qué guarda cada condición vive
+en un diccionario (`CONTENIDO_MEMORIA`) y no en condicionales repartidos por el runner:
+A → nada, B → el resumen crudo, C → la reflexión validada. Hay además una prueba de que ese
+mapa cubre exactamente las tres condiciones de `CONDICIONES`, así que una cuarta condición
+futura no puede colarse sin decir qué hace con la memoria.
+
+**La validación de la reflexión es código.** Tres filtros, los tres duros: citar un tipo de
+alerta que ocurrió **en ese episodio**, recomendar una acción del catálogo cerrado y no
+pasar de 120 palabras. El primero es el que importa: «hay que investigar antes de aislar»
+no cita ninguna señal, así que no se guarda. El riesgo número uno del proyecto no es que la
+memoria falle, es que se llene de frases que suenan bien y no cambian ninguna decisión; si
+eso pasa, la fase 4 mide la verbosidad del modelo.
+
+**Decisión: una reflexión nueva nace con utilidad 1,0.** La utilidad es
+`veces_util / veces_recuperada`, y con cero recuperaciones la fracción no existe. Si se
+tomara como 0,0 quedaría por debajo del umbral de archivo (0,3) sin haber tenido ocasión de
+servir, y la memoria se vaciaría sola antes de la primera recuperación. Archivar, además,
+pone una bandera: la fila sigue ahí para el análisis, solo deja de entrar al prompt.
+
+**Una sola puerta de lectura.** `candidatas(condicion, semilla)` es la única forma de sacar
+reflexiones del almacén, y lleva la clave siempre. No hay una función que devuelva «todas»,
+así que contaminar una secuencia con otra exigiría salirse de la API del módulo. Dos
+pruebas lo fijan, una por semilla y otra por condición.
+
+**B existe para que C signifique algo.** Las tres configuraciones comparten escenario,
+agresividad, semillas (0 a 19, en el mismo orden), versión de prompt, modelo y temperatura;
+una prueba parametrizada las carga y las compara campo por campo. Sin B, si C gana no se
+sabría si la mejora viene de reflexionar o solo de tener más contexto delante.
+
+**Estado.** 52 pruebas nuevas, 155 en total, todas pasan. Falta la mitad que cuesta:
+`prompts/reflexion_v1.md` y `memory/reflect.py` (la llamada de reflexión, con un reintento)
+y `memory/retrieve.py` (embeber, 20 candidatas por coseno, reordenar, 3 al prompt). El
+criterio de la fase son 10 episodios de C: unos 450.000 tokens contando lo medido en A
+(45.268 por episodio), más las reflexiones.

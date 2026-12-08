@@ -455,6 +455,80 @@ Las semillas son 0 a 19, fijadas **a priori** —las primeras veinte, no elegida
 resultado— y ahí el defensor por reglas gana 60 %, dentro de la banda de calibración
 30-60 %. Esa misma lista se reusa en B y C, como exige la skill.
 
+## 8.e El almacén de memoria (fase 3, paso 1)
+
+`memory/schema.py` y `memory/store.py` son la mitad de la fase 3 que no gasta API: las tablas, la
+validación y la contabilidad. La reflexión (`reflect.py`) y la recuperación (`retrieve.py`) vienen
+después, porque ésas sí llaman al modelo.
+
+### Qué condición guarda qué, como dato y no como `if`
+
+```python
+CONTENIDO_MEMORIA = {
+    "sin_memoria":           None,          # A: no se guarda ni se recupera nada
+    "memoria_sin_reflexion": "resumen",     # B: el resumen crudo del episodio
+    "memoria_con_reflexion": "reflexion",   # C: la reflexión validada
+}
+```
+
+`usa_memoria(condicion)` y `que_guarda(condicion)` son la única fuente de esa decisión. Tenerlo en
+una tabla y no repartido en condicionales por el runner es lo que hace que «la condición A no lee la
+memoria» se compruebe en una línea, que es justo lo que pide el «Terminado cuando» de la fase. Una
+condición que no esté en el mapa levanta `ValueError`, y una prueba verifica que el mapa cubre
+exactamente las tres de `CONDICIONES`: si alguien añade una cuarta y olvida decir qué hace con la
+memoria, falla el conjunto de pruebas y no el experimento.
+
+### La validación es código, no una recomendación en el prompt
+
+`Reflexion` es un modelo de Pydantic con seis campos: perfil estimado del atacante, entre 1 y 4
+señales clave, el error principal, la lección en forma de regla si-entonces, la acción recomendada y
+la confianza. `validar()` aplica tres filtros duros, y ninguno es opcional:
+
+1. **Cita al menos un tipo de alerta que ocurrió en ese episodio.** No basta nombrar un tipo del
+   catálogo: si el defensor nunca vio esa alerta, la lección no sale de lo que vivió, sale de lo que
+   imagina.
+2. **La acción está en el catálogo cerrado** de `TipoDefensa`.
+3. **No pasa de 120 palabras**, contadas sobre el texto libre y no sobre el JSON. Más que un límite
+   de coste es un límite de forma: una lección que no cabe en 120 palabras casi nunca es una regla,
+   es un resumen.
+
+El mensaje de `ErrorDeReflexion` dice qué alertas sí ocurrieron, porque ese texto es exactamente lo
+que se le devuelve al modelo en el único reintento antes de descartar la reflexión. El filtro 1 es
+el que mata la lección genérica: «hay que investigar antes de aislar» no cita ninguna señal y no
+entra.
+
+### Lo que se embebe es la situación, no la redacción
+
+`texto_a_embeber()` concatena perfil, señales, lección y acción. Si se embebiera solo la lección, la
+búsqueda compararía cómo está escrita; con las señales dentro compara en qué situación aplica, que
+es lo que se quiere recuperar al empezar el episodio siguiente.
+
+### Una reflexión nueva nace con utilidad 1,0
+
+`utilidad` es `veces_util / veces_recuperada`, y con cero recuperaciones devuelve 1,0 a propósito.
+Si naciera en 0,0 quedaría por debajo del umbral de archivo (0,3) sin haber tenido ocasión de
+servir, y la memoria se vaciaría sola. Se archiva solo con 5 recuperaciones o más y utilidad menor a
+0,3; archivar pone una bandera, no borra la fila: sale del prompt pero sigue en el análisis
+posterior.
+
+### `candidatas()` es la única puerta de lectura
+
+Todas las consultas de reflexiones pasan por ahí y siempre llevan `(condicion, semilla)`. No existe
+una función que devuelva «todas las reflexiones», así que para contaminar una secuencia con otra
+habría que salirse de la API del módulo. Dos pruebas lo fijan: una por semilla y otra por condición,
+las dos guardando dos filas y comprobando que cada lado ve una.
+
+El vector va en la misma fila que el texto, como BLOB de floats nativos (`array('f')`, con el
+byteorder normalizado al escribir). No hay un índice aparte que se pueda desincronizar del texto.
+
+### Las tres configuraciones son idénticas salvo la condición
+
+`A_sin_memoria.yaml`, `B_memoria_cruda.yaml` y `C_reflexion.yaml` comparten escenario, agresividad,
+lista de semillas (0 a 19 en el mismo orden), versión de prompt, modelo y temperatura. Una prueba
+parametrizada carga las tres y compara campo por campo: si alguien toca el escenario de C y olvida
+B, la comparación deja de ser justa y la prueba lo dice. B existe para aislar «solo recordar»: sin
+ella, si C gana no se sabría si la mejora viene de reflexionar o simplemente de tener más contexto.
+
 ## 9. Riesgos de diseño
 
 | Riesgo | Por qué importa | Mitigación |

@@ -1,0 +1,30 @@
+# Condicion C: el defensor reflexiona al terminar y lee sus lecciones al empezar.
+#
+# Es la condicion que responde la pregunta del proyecto. Al cerrar cada episodio se le
+# revela la verdad -quien estaba comprometido de verdad, por que atacante, y sus propias
+# metricas- y escribe una leccion en forma de regla si-entonces. La leccion solo se guarda
+# si cita un tipo de alerta que de verdad ocurrio en ese episodio y una accion del
+# catalogo cerrado; lo generico se descarta (ver memory/schema.py).
+#
+# Al empezar el siguiente episodio se embeben el escenario y las alertas de los turnos
+# 1-3, se traen 20 candidatas por coseno, el reranker las reordena y las 3 mejores entran
+# al prompt con un tope de ~600 tokens. Se vuelve a recuperar en el turno 10 por si el
+# patron cambio. Cada recuperacion queda registrada en el JSONL del episodio.
+#
+# Lo que NO cambia respecto a A ni a B: escenario, agresividad, semillas, version de
+# prompt, modelo y temperatura. Si C gana a B, la mejora viene de reflexionar y no solo
+# de tener mas contexto.
+nombre: C_reflexion
+condicion: memoria_con_reflexion
+descripcion: Defensor LLM que reflexiona y recupera sus lecciones. La condicion del estudio.
+escenario: configs/scenarios/red_10_hosts.yaml
+agresividad: 1
+# La misma lista que A y B, en el mismo orden. La memoria se acumula DENTRO de cada
+# semilla y nunca cruza de una a otra.
+semillas: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+defensor:
+  tipo: llm
+  rol: defensor           # se resuelve en configs/modelos.yaml
+  version_prompt: defensor_v2
+  pensar: false           # razonar cuesta ~14x tokens de salida por la misma decision
+  temperatura: 0.0        # la decision tiene que depender de la semilla, no del muestreo

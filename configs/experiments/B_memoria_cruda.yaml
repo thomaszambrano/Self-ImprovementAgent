@@ -1,0 +1,26 @@
+# Condicion B: el defensor recuerda, pero no reflexiona.
+#
+# Al terminar cada episodio se guarda el RESUMEN crudo -linea de tiempo de alertas,
+# acciones del defensor, que hosts estaban comprometidos de verdad y las metricas- sin
+# pedirle al modelo que saque ninguna leccion. Al empezar el siguiente se le inyectan los
+# 3 resumenes mas parecidos a lo que esta viendo.
+#
+# Por que existe esta condicion: sin ella, si C gana, no se sabria si la mejora viene de
+# reflexionar o simplemente de tener mas contexto delante. B aisla "solo recordar".
+#
+# Lo que NO cambia respecto a A ni a C: escenario, agresividad, semillas, version de
+# prompt, modelo y temperatura. Lo unico distinto es que entra por el bloque {memoria}.
+nombre: B_memoria_cruda
+condicion: memoria_sin_reflexion
+descripcion: Defensor LLM con memoria cruda. Aisla el efecto de solo recordar.
+escenario: configs/scenarios/red_10_hosts.yaml
+agresividad: 1
+# La misma lista que A y C, en el mismo orden. La memoria se acumula DENTRO de cada
+# semilla y nunca cruza de una a otra.
+semillas: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+defensor:
+  tipo: llm
+  rol: defensor           # se resuelve en configs/modelos.yaml
+  version_prompt: defensor_v2
+  pensar: false           # razonar cuesta ~14x tokens de salida por la misma decision
+  temperatura: 0.0        # la decision tiene que depender de la semilla, no del muestreo
