@@ -290,6 +290,123 @@ navegador y se versiona como texto). Cuatro figuras:
    (fase 2) ni la memoria (fase 3) no hay episodios que graficar y una curva inventada no
    es un resultado.
 
+## 8.d El defensor LLM y las métricas (fase 2)
+
+### Qué cuenta como detección
+
+La decisión con más consecuencias de la fase: **una detección cuenta solo cuando el
+defensor contiene (aísla o restaura) un host realmente comprometido**, no cuando lo
+investiga. Investigar es mirar; el atacante sigue dentro y sigue avanzando.
+
+Si la investigación contara, un defensor que investigue todo y no actúe nunca saldría con
+detecciones perfectas y cero falsos positivos — exactamente el comportamiento que no
+queremos premiar. Hay una prueba que lo fija (`test_una_deteccion_cuenta_solo_con_
+contencion`): un defensor que solo investiga sale con 0 detectados.
+
+Aun así se reporta `turno_primera_confirmacion` (el primer turno en que una investigación
+dio positivo) y `demora_confirmar_a_contener`, la distancia entre *saber* y *actuar*. Se
+añadieron pensando que esa distancia era lo que una reflexión útil debería acortar en la
+fase 3. **Los datos de la condición A dicen que no**: en 14 de los 16 episodios con dato la
+demora es de exactamente 1 turno —el mínimo posible: confirma y contiene al turno
+siguiente—, en 2 es negativa porque contuvo por sospecha antes de confirmar, y en 4
+episodios nunca confirmó y aun así detectó. La media de esas dos poblaciones juntas no
+describe ninguna de las dos. Las dos métricas se siguen guardando en el JSONL, pero la
+métrica con recorrido para la fase 3 es **falsos positivos**, que va de 0 a 18 según la
+semilla.
+
+### La línea base, y qué significa
+
+Dos defensores sobre las mismas 20 semillas, el mismo escenario y la misma agresividad:
+
+| experimento | n | gana | hosts comprometidos | falsos positivos | turno 1.ª detección | % atacantes detectados |
+| --- | --- | --- | --- | --- | --- | --- |
+| reglas | 20 | 60 % | 2,0 ± 1,9 | 0,0 ± 0,0 | 10,1 ± 6,3 | 92 % |
+| LLM sin memoria | 20 | 90 % | 1,6 ± 1,8 | 7,5 ± 5,8 | 8,2 ± 6,4 | 98 % |
+
+El LLM gana más, detecta más y detecta antes, y lo paga con 7,5 falsos positivos por
+episodio contra 0,0. **No es un defensor mejor: es un defensor con otro umbral.** El de
+reglas solo aísla lo que la investigación confirmó, así que nunca se equivoca y por eso
+llega tarde; el LLM aísla por sospecha, así que llega antes y se equivoca mucho. Con 5,8 de
+desviación en falsos positivos sobre 20 semillas, la diferencia en victorias es la única
+que se sostiene sola; las demás van en la dirección esperada con las bandas solapadas.
+
+Esto fija la pregunta de la fase 3 y la hace falsable: **¿baja la reflexión los falsos
+positivos sin devolver la detección al turno 10?** Un defensor que mejore los falsos
+positivos volviéndose conservador no cuenta como mejora.
+
+### El prompt se versiona y no se edita
+
+`prompts/defensor_vN.md` es la fuente del prompt y cada episodio guarda en su JSONL qué
+versión vio el modelo. Un prompt editado en sitio invalidaría en silencio todas las
+corridas anteriores: por eso un cambio es siempre un archivo nuevo.
+
+El bloque `{memoria}` está presente **desde v1**, aunque en la fase 2 llegue siempre
+vacío. Las tres condiciones tienen que compartir versión de prompt: si A usara una
+plantilla sin el bloque y C una con él, la diferencia medida mezclaría el efecto de la
+memoria con el de haber cambiado el texto, y la comparación no probaría nada.
+
+### Por qué existe v2: el prompt estaba midiendo lo que no era
+
+Con v1, semilla 0, el defensor LLM acumuló 14 falsos positivos en 40 turnos. Al mirar el
+JSONL, **11 de los 14 fueron volver a aislar un host que él mismo ya había aislado**, y
+que aparecía marcado `[AISLADO]` en su propia observación. Solo 3 fueron errores de juicio.
+
+Es decir: v1 no medía razonamiento defensivo, medía que el modelo no sabía qué significaba
+una marca que sí tenía delante. Dejarlo así habría hecho que la comparación A/B/C de la
+fase 3 dijera sobre todo si la memoria le enseña a leer su propia observación.
+
+v2 añade **solo mecánica** — qué es un host aislado y por qué volver a tocarlo gasta el
+turno — y ninguna táctica: no dice a quién aislar, en qué orden, ni cuándo investigar en
+vez de contener. Esa frontera es deliberada: si el prompt trajera la estrategia, el
+experimento mediría el prompt y no al defensor. El efecto en la misma semilla:
+
+| | falsos positivos | hosts comprometidos al final | turnos |
+| --- | --- | --- | --- |
+| defensor_v1 | 14 | 3 | 40 (límite) |
+| defensor_v2 | 5 | 0 | 22 (atacantes sin acceso) |
+
+### Un JSON malo no rompe el episodio
+
+El modelo contesta JSON; Pydantic es la única puerta de entrada. Si falla, hay **un**
+reintento con el error puesto delante, y si vuelve a fallar la acción es `no_hacer_nada`
+y se cuenta como error de formato.
+
+Que el fallback sea pasar turno es deliberado: un defensor que no sabe responder no
+debería parecer mejor de lo que es. Y la tasa de error de formato es una métrica del
+episodio, no un detalle de implementación — si una condición genera más JSON roto que
+otra, eso es parte del resultado.
+
+El historial dentro del episodio se recorta a los últimos 6 turnos en vez de resumirse con
+el LLM: resumir costaría otra llamada por turno y metería una variable más entre las
+condiciones.
+
+### Qué hay en cada JSONL
+
+Un archivo por episodio, `runs/<experimento>/ep_<semilla>.jsonl`, con cuatro clases de
+línea: `cabecera` (semilla, modelo exacto, versión de prompt, commit, nivel de
+agresividad), `turno` (una por acción de cualquier actor, con el campo `datos` que lleva
+el hallazgo de las investigaciones), `llm` (una por llamada: tokens, intentos, caché) y
+`metricas`.
+
+La cabecera va primero y las métricas al final **a propósito**: si una corrida se corta a
+mitad, el archivo queda sin la línea de métricas y `cargar_metricas()` lo salta. Así una
+corrida incompleta no se puede colar en una tabla, que es lo que pide la skill
+`correr-experimento-2v1`.
+
+Para que esto funcionara hubo que añadir `datos` al registro del motor: sin él, el
+hallazgo de una investigación —la única información real que recibe el defensor— no
+quedaba en el JSONL y el episodio no se podía auditar sin volver a correrlo.
+
+### Veinte semillas, no cinco
+
+`PLAN.md` pide 5 semillas como mínimo. Con las semillas 0 a 4 el defensor por reglas gana
+**5 de 5**, cuando su tasa medida sobre 200 semillas es 53 %: es un bloque fácil por azar
+(0,53⁵ ≈ 4 %). Con la línea base pegada al techo ninguna diferencia es medible.
+
+Las semillas son 0 a 19, fijadas **a priori** —las primeras veinte, no elegidas por su
+resultado— y ahí el defensor por reglas gana 60 %, dentro de la banda de calibración
+30-60 %. Esa misma lista se reusa en B y C, como exige la skill.
+
 ## 9. Riesgos de diseño
 
 | Riesgo | Por qué importa | Mitigación |

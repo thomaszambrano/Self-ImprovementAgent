@@ -180,3 +180,112 @@ episodios corridos.
 **Pendiente.** Fase 2: el defensor LLM sin memoria, `prompts/defensor_v1.md`,
 `eval/metrics.py` y el runner con salida JSONL. La curva A/B/C no se puede dibujar hasta
 que existan la fase 2 y la fase 3.
+
+## Semana 2 · 8 de diciembre de 2026 · Fase 2: el defensor LLM y las métricas
+
+**Hecho.** Existe el defensor LLM (`agents/llm_defender.py`), el prompt versionado
+(`prompts/defensor_v1.md` y `v2.md`), las métricas (`eval/metrics.py`) y el runner con
+salida JSONL (`runner/episode.py`). Las dos líneas base están corridas sobre las mismas
+20 semillas, el mismo escenario y el mismo nivel de agresividad. 91 pruebas pasan.
+
+**Medido.** Semillas 0-19, escenario `red_10_hosts`, agresividad 1, prompt `defensor_v2`,
+modelo `nvidia/nemotron-3.5-lightning-30b-a3b`:
+
+| experimento | n | gana | hosts comprometidos | falsos positivos | turno 1.ª detección | % atacantes detectados | errores JSON | tokens in / out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| base_reglas | 20 | 60% | 2.0 ± 1.9 | 0.0 ± 0.0 | 10.1 ± 6.3 | 92% | 0 | 0 / 0 |
+| A_sin_memoria | 20 | 90% | 1.6 ± 1.8 | 7.5 ± 5.8 | 8.2 ± 6.4 | 98% | 0 | 867.608 / 37.747 |
+
+La tabla se rehace sin volver a correr nada:
+
+```
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/base_reglas.yaml --tabla --comparar A_sin_memoria
+```
+
+**Lo que dice la tabla.** El defensor LLM gana 90% contra el
+60% del defensor por reglas, detecta más atacantes
+(98% contra 92%) y los detecta
+antes (8.2 contra 10.1).
+Y lo paga con **7.5 falsos positivos por episodio contra
+0,0**. No es que sea mejor defensor: es un defensor con otro umbral. El de reglas solo
+aísla lo que la investigación confirmó, así que nunca se equivoca y por eso llega tarde; el
+LLM aísla por sospecha, así que llega antes y se equivoca mucho. Con la desviación que hay
+en falsos positivos (5.8 sobre 20 semillas), la diferencia
+en victorias es la única que se sostiene sola; las demás van en la dirección esperada pero
+con las bandas solapadas. **Esto es la línea base, no un resultado**: la pregunta de la
+fase 3 es si la reflexión baja los falsos positivos sin devolver la detección al turno
+10.
+
+**Decidido: qué cuenta como detección.** Solo contener (aislar o restaurar) un host
+realmente comprometido. Investigar es mirar, y un defensor que investigue todo y no actúe
+nunca saldría con detecciones perfectas y cero falsos positivos — el comportamiento que no
+queremos premiar. Hay una prueba que lo fija.
+
+**Corregido: `demora_confirmar_a_contener` no sirve como métrica de la fase 3.** Se añadió
+pensando que la distancia entre confirmar por investigación y contener de verdad era justo
+lo que una reflexión útil debería acortar. Los datos dicen que no hay nada que acortar: en
+**14 de los 16** episodios con dato la demora es de **exactamente 1 turno**
+—confirma y contiene al turno siguiente, que es el mínimo posible—, en 2 es negativa
+porque contuvo por sospecha antes de confirmar, y en 4 episodios nunca
+confirmó y aun así detectó. La media de esas dos poblaciones juntas sale cerca de cero y no
+describe ninguna de las dos, así que la métrica se queda registrada en el JSONL pero no es
+la que se va a mirar. La que tiene recorrido es falsos positivos, que va de 0 a
+18 según la semilla.
+
+**Sorpresa: el prompt v1 medía lo que no era.** Con v1, semilla 0, el defensor acumuló 14
+falsos positivos en 40 turnos. Al abrir el JSONL, **11 de los 14 fueron volver a aislar un
+host que él mismo ya había aislado**, marcado `[AISLADO]` en su propia observación. Solo 3
+fueron errores de juicio. Eso no es razonamiento defensivo malo: es no saber qué significa
+una marca que tiene delante. De haberlo dejado así, la comparación A/B/C de la fase 3
+habría dicho sobre todo si la memoria le enseña a leer su propia observación.
+
+**Decidido: v2 añade mecánica, no táctica.** `defensor_v2.md` explica qué es un host
+aislado y por qué volver a tocarlo gasta el turno. No dice a quién aislar, en qué orden, ni
+cuándo investigar en vez de contener. Si el prompt trajera la estrategia, el experimento
+mediría el prompt y no al defensor. Efecto en la misma semilla: 14 → 5 falsos positivos,
+3 → 0 hosts comprometidos, episodio cerrado en el turno 22 por quedarse los atacantes sin
+acceso en vez de agotar los 40. `defensor_v1.md` queda intacto en el repositorio: es el
+registro de qué vieron las corridas hechas con v1.
+
+**Decidido: 20 semillas, no 5.** `PLAN.md` pide 5 como mínimo. Con las semillas 0-4 el
+defensor por reglas gana 5 de 5, cuando su tasa sobre 200 semillas es 53 %: un bloque fácil
+por azar (0,53⁵ ≈ 4 %), y con la línea base en el techo ninguna diferencia es medible. Las
+0-19 están fijadas a priori —las primeras veinte, no elegidas por su resultado— y ahí la
+línea base gana 60%, dentro de la banda 30-60 %. Esa lista se reusa en
+B y C.
+
+**Decidido: un JSON malo no rompe el episodio.** Pydantic es la única puerta de entrada; si
+falla hay un reintento con el error delante, y si vuelve a fallar la acción es
+`no_hacer_nada` contada como error de formato. El fallback es pasar turno a propósito: un
+defensor que no sabe responder no debería parecer mejor de lo que es. En los
+20 episodios corridos hubo **0 errores de formato**.
+
+**Cambio en el motor.** Se añadió `datos` al registro de cada acción. Sin él, el hallazgo
+de una investigación —la única información real que recibe el defensor— no quedaba en el
+JSONL y el episodio no se podía auditar sin volver a correrlo. Es aditivo: ningún campo
+existente cambia de significado.
+
+**Coste.** 45.268 tokens por episodio de media en la condición A
+(905.355 en total por las 20 semillas), con `pensar=False`. Las llamadas van en
+serie: el endpoint aguanta ~55 por minuto así y rechaza dos tercios de 90 en paralelo.
+
+**Error de diagnóstico, anotado porque costó horas.** La corrida de la condición A dejó dos
+huecos enormes en las marcas de tiempo de `runs/`: 3,5 h entre `ep_0010` y `ep_0011`, y
+9,5 h entre `ep_0016` y `ep_0017`. Se diagnosticó como una conexión colgada contra el
+endpoint —la hipótesis encajaba, porque una sonda directa respondía en 0,6 s— y se añadió
+un tope de reloj por episodio. Era falso. `pmset -g log` dice que el Mac entró en *Idle
+Sleep* a las 20:06:40, nueve segundos después de escribir `ep_0010`, y que despertó a las
+23:32; el segundo hueco es la noche entera, con el despertar a las 09:39:57 por actividad
+del usuario y el episodio siguiente escrito a las 09:41:27. El endpoint nunca se colgó: el
+proceso simplemente no corrió. **Lección metodológica:** un hueco en las marcas de tiempo
+de un JSONL no dice nada sobre el servicio remoto hasta haber descartado que la máquina
+estuvo suspendida, y una corrida larga va con `caffeinate -i`. El tope de reloj
+(`--limite-episodio`, 900 s) se queda como red de seguridad —un episodio que lo cruce muere
+sin línea de métricas, así que no puede entrar en ninguna tabla—, pero **no se le ha visto
+dispararse nunca** y no protege contra esto: `signal.alarm` no avanza mientras el sistema
+está suspendido.
+
+**Pendiente.** Fase 3: reflexión, memoria y recuperación. La curva de aprendizaje A/B/C
+sigue sin poder dibujarse hasta que existan B y C; `curva_aprendizaje()` levanta una
+excepción si una condición viene vacía.

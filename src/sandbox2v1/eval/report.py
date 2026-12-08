@@ -30,9 +30,13 @@ COLORES = {
     "pasivo": "#8a8f9c",
     "reglas": "#1f7a73",
     "aisla_todo": "#5b57c7",
+    # base_reglas lleva el mismo verde que la serie "reglas" de la figura 1; A es gris
+    # porque es el control. C no puede repetir el verde: en la figura de la fase 3 saldria
+    # junto a base_reglas y las dos barras serian indistinguibles.
+    "base_reglas": "#1f7a73",
     "A_sin_memoria": "#8a8f9c",
     "B_memoria_cruda": "#c25a3a",
-    "C_reflexion": "#1f7a73",
+    "C_reflexion": "#5b57c7",
 }
 TINTA = "#1d2433"
 GRIS = "#6b7280"
@@ -326,6 +330,89 @@ code{background:#f3f4f8;padding:1px 5px;border-radius:4px;font-size:12.5px}
 """
 
 
+# --- figura 5: las lineas base de la fase 2 -----------------------------------------
+
+
+def comparacion_defensores(resumenes: Sequence[dict]) -> str:
+    """Barras por metrica para comparar condiciones ya corridas.
+
+    Recibe la salida de `eval.metrics.resumen()`, una por condicion, y dibuja cuatro
+    paneles con barra de error de una desviacion. Las metricas donde menos es mejor se
+    marcan con una flecha hacia abajo, porque en esta tabla conviven las dos direcciones
+    y leerlas al reves es el error facil.
+
+    Levanta ValueError si no hay nada que comparar: la figura nunca se inventa una barra.
+    """
+    if not resumenes:
+        raise ValueError("sin condiciones que comparar: corre los experimentos primero")
+    enes = {r["n"] for r in resumenes}
+    desigual = len(enes) > 1
+
+    paneles = [
+        ("victorias", "defensor gana", "{:.0%}", True, None),
+        ("hosts_comprometidos", "hosts comprometidos", "{:.1f}", False, None),
+        ("falsos_positivos", "falsos positivos", "{:.1f}", False, None),
+        ("turno_deteccion", "turno de la 1a deteccion", "{:.1f}", False, None),
+    ]
+    # La etiqueta es el nombre del experimento, no la condicion: base_reglas y
+    # A_sin_memoria son los dos "sin_memoria" y se confundirian.
+    nombres = [r.get("etiqueta") or r["condicion"] for r in resumenes]
+
+    ancho, alto_p, m = 680, 150, {"i": 150, "d": 56, "s": 26, "b": 10}
+    px = ancho - m["i"] - m["d"]
+    p, y0 = [], 0.0
+
+    for clave, titulo, formato, mas_es_mejor, _ in paneles:
+        vals, desvs = [], []
+        for r in resumenes:
+            v = r[clave]
+            if isinstance(v, dict):
+                vals.append(v["media"]); desvs.append(v["desv"])
+            elif v is None:
+                vals.append(None); desvs.append(0.0)
+            else:
+                vals.append(float(v)); desvs.append(0.0)
+        tope = max([v + d for v, d in zip(vals, desvs) if v is not None] or [1.0]) or 1.0
+        flecha = "" if mas_es_mejor else "  (menos es mejor)"
+        p.append(_texto(0, y0 + 14, titulo + flecha, tam=12, peso="600"))
+        alto_barra = min(26.0, (alto_p - 30) / max(1, len(resumenes)) - 8)
+        for i, (nombre, v, d) in enumerate(zip(nombres, vals, desvs)):
+            yb = y0 + 28 + i * (alto_barra + 8)
+            p.append(_texto(m["i"] - 10, yb + alto_barra * 0.7, nombre, tam=11,
+                            color=GRIS, anclaje="end"))
+            if v is None:
+                p.append(_texto(m["i"] + 4, yb + alto_barra * 0.7, "sin dato", tam=11, color=GRIS))
+                continue
+            w = px * v / tope
+            c = _color(nombre)
+            p.append(f'<rect x="{m["i"]}" y="{yb:.1f}" width="{max(1.0, w):.1f}" '
+                     f'height="{alto_barra:.1f}" rx="3" fill="{c}" opacity="0.85"/>')
+            if d > 0:
+                xa, xb = m["i"] + px * max(0.0, v - d) / tope, m["i"] + px * (v + d) / tope
+                yc = yb + alto_barra / 2
+                p.append(f'<line x1="{xa:.1f}" y1="{yc:.1f}" x2="{xb:.1f}" y2="{yc:.1f}" '
+                         f'stroke="{TINTA}" stroke-width="1.2" opacity="0.55"/>')
+                for xe in (xa, xb):
+                    p.append(f'<line x1="{xe:.1f}" y1="{yc - 4:.1f}" x2="{xe:.1f}" '
+                             f'y2="{yc + 4:.1f}" stroke="{TINTA}" stroke-width="1.2" opacity="0.55"/>')
+            etiqueta = formato.format(v) + (f" +-{formato.format(d)}" if d > 0 else "")
+            p.append(_texto(m["i"] + max(1.0, w) + 7, yb + alto_barra * 0.72, etiqueta,
+                            tam=11, color=TINTA, peso="600"))
+        y0 += alto_p
+
+    if desigual:
+        # Comparar n distintos sesga la lectura, asi que se dice cuantas tiene cada una
+        # en vez de un numero unico que seria falso.
+        detalle = ", ".join(f'{r.get("etiqueta") or r["condicion"]}: {r["n"]}' for r in resumenes)
+        sub = f"ATENCION: distinto numero de semillas por condicion ({detalle})"
+    else:
+        sem = resumenes[0].get("semillas") or []
+        sub = (f'{resumenes[0]["n"]} semillas por condicion'
+               + (f' ({min(sem)}-{max(sem)})' if sem else ""))
+    return _marco(ancho, int(y0) + 8, f'<g>{"".join(p)}</g>',
+                  "Lineas base de la fase 2, metrica por metrica", sub)
+
+
 def _tabla(filas: list[dict], columnas: list[tuple[str, str, str]]) -> str:
     cab = "".join(f"<th>{_esc(t)}</th>" for _, t, _ in columnas)
     cuerpo = "".join(
@@ -359,6 +446,7 @@ def informe(
     episodio: ResultadoEpisodio,
     escenario: Escenario,
     aprendizaje: dict[str, Sequence[ResultadoEpisodio]] | None = None,
+    lineas_base: Sequence[dict] | None = None,
 ) -> str:
     """Arma la pagina entera a partir de datos corridos."""
     bloques = [
@@ -389,6 +477,25 @@ def informe(
         _seccion(linea_de_tiempo(episodio, escenario)),
         _seccion(mapa_red(episodio, escenario)),
     ]
+    if lineas_base:
+        bloques.append(
+            _seccion(
+                comparacion_defensores(lineas_base),
+                "Las dos lineas base de la fase 2 sobre la misma lista de semillas, el "
+                "mismo escenario y el mismo nivel de agresividad. El defensor por reglas "
+                "es el suelo: no es el objetivo a batir, es la referencia que dice si el "
+                "LLM esta jugando o adivinando. Barra de error: una desviacion.",
+            )
+        )
+    else:
+        bloques.append(
+            _pendiente(
+                "Lineas base de la fase 2",
+                "No hay JSONL en <code>runs/</code> para las dos lineas base. Correlas con "
+                "<code>-m sandbox2v1.runner.episode --config configs/experiments/"
+                "base_reglas.yaml</code> y con <code>A_sin_memoria.yaml</code>.",
+            )
+        )
     if aprendizaje:
         bloques.append(_seccion(curva_aprendizaje(aprendizaje)))
     else:
@@ -414,6 +521,8 @@ def main() -> None:
     from ..agents.scripted_attackers import preparar
     from ..env.engine import Motor
     from ..env.network import RAIZ, cargar_escenario
+    from ..runner.episode import cargar_metricas
+    from .metrics import resumen
 
     sondas = sorted((RAIZ / "runs").glob("agresividad_*.json"))
     if not sondas:
@@ -429,9 +538,22 @@ def main() -> None:
     esc, atacantes = preparar(base, 7, agresividad=1)
     episodio = Motor(esc, 7, atacantes, DefensorPorReglas(esc)).correr()
 
+    # Lineas base de la fase 2: solo si existen sus JSONL. Si no, la seccion sale
+    # marcada como pendiente; nunca se dibuja una barra sin episodios detras.
+    lineas_base = []
+    for nombre in ("base_reglas", "A_sin_memoria"):
+        filas = cargar_metricas(nombre)
+        if not filas:
+            continue
+        r = resumen(filas)
+        r["etiqueta"] = nombre
+        lineas_base.append(r)
+
     salida = RAIZ / "runs" / "informe.html"
-    salida.write_text(informe(datos, episodio, esc), encoding="utf-8")
-    print(f"{salida.relative_to(RAIZ)} · desde {ruta.relative_to(RAIZ)} y 1 episodio (semilla 7)")
+    salida.write_text(informe(datos, episodio, esc, lineas_base=lineas_base), encoding="utf-8")
+    cuales = ", ".join(r["etiqueta"] for r in lineas_base) or "ninguna"
+    print(f"{salida.relative_to(RAIZ)} · desde {ruta.relative_to(RAIZ)}, 1 episodio "
+          f"(semilla 7) y lineas base: {cuales}")
 
 
 if __name__ == "__main__":

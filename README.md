@@ -31,7 +31,15 @@ Las cifras de `docs/modelos_nvidia.md` se vuelven a medir con las sondas de la m
 PYTHONPATH=src .venv/bin/python docs/sonda_calibracion.py 200   # calibración del entorno (sin red)
 PYTHONPATH=src .venv/bin/python docs/sonda_agresividad.py 200   # dificultad por nivel de atacante
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.report       # informe gráfico -> runs/informe.html
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/base_reglas.yaml               # línea base sin LLM, no gasta API
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/A_sin_memoria.yaml             # defensor LLM sin memoria
 ```
+
+Una corrida de 20 semillas dura horas y va en serie. Lánzala con `caffeinate -i`: si el Mac
+se suspende, el proceso se para sin dar error y el hueco en `runs/` parece un fallo del
+endpoint (ver `docs/bitacora.md`).
 
 ## Instalar
 
@@ -65,7 +73,7 @@ funciona sin él, puedes omitirlo.
 | --- | --- | --- |
 | 0 | Esqueleto, cliente LLM con caché, protocolo | **terminada** (7-dic-2026): prueba de humo en verde, 11 pruebas pasan |
 | 1 | Entorno simulado: motor, red, telemetría, atacantes | **terminada** (7-dic-2026): calibrado en 54 %, eje de agresividad medido, informe gráfico, 45 pruebas pasan |
-| 2 | Línea base: defensor LLM sin memoria y métricas | pendiente |
+| 2 | Línea base: defensor LLM sin memoria y métricas | **terminada** (8-dic-2026): reglas 60% contra LLM 90% sobre 20 semillas, 0 errores de formato, 91 pruebas pasan |
 | 3 | Bucle de reflexión y memoria (A/B/C) | pendiente |
 | 4 | Evaluación: 3 condiciones × 5 semillas × 15 episodios | pendiente |
 | 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |

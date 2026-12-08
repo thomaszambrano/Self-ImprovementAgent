@@ -1,0 +1,17 @@
+# Linea base sin LLM: el defensor por reglas de la fase 1.
+#
+# No es una condicion del experimento A/B/C, es el suelo contra el que se lee el defensor
+# LLM. Comparte escenario, agresividad y semillas con A_sin_memoria a proposito: si no
+# fueran las mismas, la comparacion no diria nada.
+nombre: base_reglas
+condicion: sin_memoria
+descripcion: Defensor por reglas, sin LLM. Suelo de comparacion de la fase 2.
+escenario: configs/scenarios/red_10_hosts.yaml
+agresividad: 1          # nivel "normal", el calibrado en la fase 1
+# Semillas: 0..19, fijadas a priori (las primeras 20, no elegidas por su resultado).
+# PLAN.md pide 5 como minimo. Con solo 0..4 el defensor por reglas gana 5/5 y la linea
+# base queda en el techo, donde ninguna diferencia es medible; a 20 semillas gana 60 %,
+# dentro de la banda 30-60 % de la calibracion. Esta misma lista se reusa en B y C.
+semillas: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+defensor:
+  tipo: reglas

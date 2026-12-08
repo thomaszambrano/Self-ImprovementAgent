@@ -1,0 +1,24 @@
+# Condicion A: defensor LLM sin ninguna memoria entre episodios.
+#
+# Cada episodio empieza en blanco: el modelo solo ve la observacion del turno y sus
+# propias ultimas acciones dentro del mismo episodio. Es el control contra el que se
+# miden B (memoria cruda) y C (reflexion) en la fase 3.
+#
+# Lo que NO se toca al pasar a B o C: escenario, agresividad, semillas, version de prompt
+# y modelo. Lo unico que cambia es el bloque de memoria que recibe el defensor.
+nombre: A_sin_memoria
+condicion: sin_memoria
+descripcion: Defensor LLM sin memoria. Control de la comparacion A/B/C.
+escenario: configs/scenarios/red_10_hosts.yaml
+agresividad: 1
+# Semillas: 0..19, fijadas a priori (las primeras 20, no elegidas por su resultado).
+# PLAN.md pide 5 como minimo. Con solo 0..4 el defensor por reglas gana 5/5 y la linea
+# base queda en el techo, donde ninguna diferencia es medible; a 20 semillas gana 60 %,
+# dentro de la banda 30-60 % de la calibracion. Esta misma lista se reusa en B y C.
+semillas: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+defensor:
+  tipo: llm
+  rol: defensor           # se resuelve en configs/modelos.yaml
+  version_prompt: defensor_v2
+  pensar: false           # razonar cuesta ~14x tokens de salida por la misma decision
+  temperatura: 0.0        # la decision tiene que depender de la semilla, no del muestreo

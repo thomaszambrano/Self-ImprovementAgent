@@ -387,6 +387,10 @@ class Motor:
                 "accion": accion.model_dump(exclude_defaults=False),
                 "exito": resultado.exito,
                 "detalle": resultado.detalle,
+                # `datos` lleva el hallazgo de una investigacion y a quien se contuvo. Sin
+                # el, el JSONL no guardaria la unica informacion real que recibe el
+                # defensor y el episodio no se podria auditar sin volver a correrlo.
+                "datos": resultado.datos or {},
             }
         )
 

@@ -28,7 +28,9 @@ Sandbox académico y defensivo: 2 atacantes guionizados (sigiloso y ruidoso) con
 - Calibrar el entorno: `PYTHONPATH=src .venv/bin/python docs/sonda_calibracion.py 200` (listo, fase 1)
 - Medir la dificultad por nivel de atacante: `PYTHONPATH=src .venv/bin/python docs/sonda_agresividad.py 200` (listo, fase 1)
 - Informe gráfico: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.report` (listo, fase 1; escribe `runs/informe.html`)
-- Lanzar un episodio: `python -m sandbox2v1.runner.episode --config configs/experiments/C_reflexion.yaml --seed 0` (pendiente, fase 3)
+- Correr un experimento: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode --config configs/experiments/A_sin_memoria.yaml` (listo, fase 2; `--seed N` repetible para una sola semilla; una corrida larga va con `caffeinate -i`, porque si el Mac se suspende el proceso se para sin dar error)
+- Línea base sin LLM: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode --config configs/experiments/base_reglas.yaml` (listo, fase 2; no gasta API)
+- Condición C con reflexión: `... --config configs/experiments/C_reflexion.yaml` (pendiente, fase 3)
 
 ## Cómo trabajar
 - Explica en español las decisiones de diseño. Pide confirmación antes de cambios grandes (estructura, esquemas, métricas, dependencias).
