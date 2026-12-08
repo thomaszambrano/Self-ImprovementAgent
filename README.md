@@ -29,6 +29,8 @@ Las cifras de `docs/modelos_nvidia.md` se vuelven a medir con las sondas de la m
 .venv/bin/python docs/sonda_limites.py      # embed, rerank y ráfaga en paralelo
 .venv/bin/python docs/sonda_secuencial.py   # ritmo secuencial sostenido
 PYTHONPATH=src .venv/bin/python docs/sonda_calibracion.py 200   # calibración del entorno (sin red)
+PYTHONPATH=src .venv/bin/python docs/sonda_agresividad.py 200   # dificultad por nivel de atacante
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.report       # informe gráfico -> runs/informe.html
 ```
 
 ## Instalar
@@ -62,7 +64,7 @@ funciona sin él, puedes omitirlo.
 | Fase | Qué | Estado |
 | --- | --- | --- |
 | 0 | Esqueleto, cliente LLM con caché, protocolo | **terminada** (7-dic-2026): prueba de humo en verde, 11 pruebas pasan |
-| 1 | Entorno simulado: motor, red, telemetría, atacantes | **terminada** (7-dic-2026): calibrado en 54 %, 33 pruebas pasan |
+| 1 | Entorno simulado: motor, red, telemetría, atacantes | **terminada** (7-dic-2026): calibrado en 54 %, eje de agresividad medido, informe gráfico, 45 pruebas pasan |
 | 2 | Línea base: defensor LLM sin memoria y métricas | pendiente |
 | 3 | Bucle de reflexión y memoria (A/B/C) | pendiente |
 | 4 | Evaluación: 3 condiciones × 5 semillas × 15 episodios | pendiente |

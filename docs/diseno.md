@@ -225,6 +225,71 @@ Las alertas falsas usan los **mismos tipos y severidades** que las verdaderas y 
 cualquier host, comprometido o no. Si las falsas sólo cayeran sobre hosts limpios, cualquier alerta
 probaría compromiso y la detección sería trivial.
 
+## 8.c El eje de agresividad y el informe gráfico
+
+### La agresividad no estaba donde parecía
+
+La pregunta era cómo hacer a los atacantes más agresivos. La respuesta de manual —que
+actúen en más turnos, que escalen privilegios en cuanto pueden, que dejen de preferir
+vulnerabilidades silenciosas— se midió sobre 200 semillas y **sale al revés**:
+
+| perilla probada | efecto sobre la tasa de victoria del defensor |
+| --- | --- |
+| escalar a admin apenas hay acceso | **+7 puntos para el defensor** (53 % → 62 %) |
+| ignorar el ruido al elegir vulnerabilidad | +2 puntos para el defensor |
+| filtrar objetivos por cercanía a los datos | 0 (la política ya ordenaba por distancia) |
+| cambiar de vulnerabilidad antes tras un fallo | ±1 punto, dentro del ruido |
+
+La razón es que el cuello de botella no es la velocidad del atacante sino el turno en
+que lo ven: la primera detección cae en el turno ~9,7 con casi cualquier política, y las
+tres perillas de arriba gastan turnos y encienden alertas de más. Hacerlo *correr* más
+lo hace *morir* antes.
+
+La palanca que sí funciona es la misma que apareció en la fase 1: la **evasión**, o sea
+cuánto se escapa el atacante de una investigación. Es un parámetro del escenario, no de
+la política, y por eso `aplicar_agresividad()` devuelve una copia del escenario con la
+evasión de cada cabeza de playa reescalada.
+
+### Los cuatro niveles, medidos
+
+Con `docs/sonda_agresividad.py` sobre 200 semillas, defensor por reglas:
+
+| nivel | factor de evasión | el defensor por reglas gana | hosts comprometidos | primera detección |
+| --- | --- | --- | --- | --- |
+| 0 contenida | ×0,7 | 78 % | 1,7 | turno 11,8 |
+| 1 normal | ×1,0 | 53 % | 2,4 | turno 9,8 |
+| 2 alta | ×1,5 | 38 % | 3,1 | turno 10,3 |
+| 3 máxima | ×2,2 | 32 % | 3,6 | turno 10,9 |
+
+El nivel 1 es la calibración de la fase 1 y es el valor por defecto de los dos perfiles:
+subir la dificultad nunca pasa por accidente. Los niveles 1, 2 y 3 caen dentro de la
+banda 30-60 % que exige `PLAN.md`; el 0 queda fuera a propósito y está para ver el suelo,
+no para correr experimentos. **Dentro de una comparación A/B/C el nivel se queda fijo en
+las tres condiciones**, como pide la skill `correr-experimento-2v1`.
+
+`preparar(escenario, semilla, agresividad)` es el punto de entrada único precisamente
+para que el escenario y la política no puedan quedar en niveles distintos, que es la
+forma silenciosa de correr un experimento con una dificultad que nadie eligió.
+
+### El informe gráfico
+
+`src/sandbox2v1/eval/report.py` escribe `runs/informe.html`: SVG a mano, sin
+dependencias nuevas (añadir una pide confirmación, y así el informe se abre en cualquier
+navegador y se versiona como texto). Cuatro figuras:
+
+1. **Curva de dificultad**: victoria de cada defensor contra el nivel de agresividad, con
+   la banda de calibración sombreada.
+2. **Línea de tiempo del episodio**: turnos en el eje x, hosts en el y, un punto por
+   acción (relleno = con éxito, hueco = intento fallido) y una línea vertical en el turno
+   en que el defensor detectó a cada atacante. Es la figura que muestra el ataque sobre
+   la estructura.
+3. **Mapa de la red al final**: qué quedó comprometido, por subred.
+4. **Curva de aprendizaje A contra B contra C**: el código existe y `curva_aprendizaje()`
+   **levanta una excepción si una condición viene vacía**, en vez de dibujar una línea
+   plausible. Hoy la sección sale marcada como pendiente, porque sin el defensor LLM
+   (fase 2) ni la memoria (fase 3) no hay episodios que graficar y una curva inventada no
+   es un resultado.
+
 ## 9. Riesgos de diseño
 
 | Riesgo | Por qué importa | Mitigación |

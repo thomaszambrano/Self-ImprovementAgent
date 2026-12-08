@@ -3,6 +3,10 @@
 Una sola politica guiada por un perfil de datos: lo que separa al sigiloso del ruidoso es
 el ritmo, como ordena las vulnerabilidades candidatas y si escanea hosts o subredes
 enteras. Las dos variantes eligen del mismo catalogo cerrado y nunca tocan nada real.
+
+Encima de eso va un eje de agresividad (`agresividad: 0..3`), que es la dificultad del
+episodio. No es un cambio de una via: al subirlo hay que volver a calibrar, y dentro de
+una comparacion A/B/C se queda fijo. Lo que mueve cada nivel esta en `NIVELES`.
 """
 
 from __future__ import annotations
@@ -22,18 +26,64 @@ from ..env.observation import ObservacionAtacante
 DIR_PERFILES = RAIZ / "configs" / "agents"
 
 
+class Agresividad(BaseModel):
+    """Lo que cambia al subir un nivel de dificultad.
+
+    Los tres campos sobrevivieron a un barrido de 200 semillas; otros tres no:
+
+    - `factor_evasion` multiplica la evasion de cada cabeza de playa del escenario, o
+      sea cuanto se escapa el atacante de una investigacion. Es la palanca que de
+      verdad lo hace peligroso: x1.4 baja al defensor por reglas de 53 % a 42 %, x2.4
+      a 32 %, y la primera deteccion se corre del turno 9,8 al 11,1.
+    - `factor_ritmo` multiplica el ritmo del perfil: actua en mas turnos.
+    - `reintentos` es cuantos fallos aguanta sobre la misma vulnerabilidad antes de
+      pasar a la siguiente. Efecto chico (52-54 %, dentro del ruido), pero arregla un
+      defecto real: sin esto insistia con la misma candidata para siempre.
+
+    Lo que se probo y se descarto por medicion, no por gusto (ver docs/diseno.md):
+    escalar a admin en cuanto hay acceso (el defensor gana 7 puntos MAS, porque gasta
+    turnos y enciende alertas), ignorar el ruido al elegir vulnerabilidad (+2 puntos
+    para el defensor) y filtrar objetivos por cercania a los datos (cero efecto: la
+    politica ya ordenaba por distancia, el filtro nunca quitaba al elegido).
+    """
+
+    nombre: str
+    factor_ritmo: float = Field(ge=0.0, le=2.0)
+    reintentos: int = Field(ge=1)
+    factor_evasion: float = Field(default=1.0, ge=0.0, le=5.0)
+
+
+# Nivel 1 es la calibracion de la fase 1. Los demas estan medidos en
+# runs/agresividad_<n>.json con docs/sonda_agresividad.py.
+NIVELES: tuple[Agresividad, ...] = (
+    Agresividad(nombre="contenida", factor_ritmo=0.70, reintentos=4, factor_evasion=0.7),
+    Agresividad(nombre="normal", factor_ritmo=1.00, reintentos=3, factor_evasion=1.0),
+    Agresividad(nombre="alta", factor_ritmo=1.00, reintentos=2, factor_evasion=1.5),
+    Agresividad(nombre="maxima", factor_ritmo=1.00, reintentos=1, factor_evasion=2.2),
+)
+MAX_NIVEL = len(NIVELES) - 1
+
+
 class PerfilAtacante(BaseModel):
     nombre: str
     ritmo: float = Field(default=1.0, ge=0.0, le=1.0)
     preferencia_vuln: Literal["ruido_bajo", "probabilidad_alta"] = "probabilidad_alta"
     escaneo: Literal["host", "subred"] = "subred"
+    # Nivel 1 es el que quedo calibrado en la fase 1 (reglas gana 54 %). Es el default
+    # explicito: subir la dificultad nunca pasa por accidente.
+    agresividad: int = Field(default=1, ge=0, le=MAX_NIVEL)
 
 
-def cargar_perfil(nombre: str, directorio: Path | None = None) -> PerfilAtacante:
+def cargar_perfil(
+    nombre: str, directorio: Path | None = None, agresividad: int | None = None
+) -> PerfilAtacante:
     ruta = (directorio or DIR_PERFILES) / f"atacante_{nombre}.yaml"
     if not ruta.exists():
         raise FileNotFoundError(f"no encuentro el perfil en {ruta}")
-    return PerfilAtacante.model_validate(yaml.safe_load(ruta.read_text(encoding="utf-8")))
+    datos = yaml.safe_load(ruta.read_text(encoding="utf-8"))
+    if agresividad is not None:
+        datos["agresividad"] = agresividad
+    return PerfilAtacante.model_validate(datos)
 
 
 def distancias_a_datos(escenario: Escenario) -> dict[str, int]:
@@ -65,11 +115,20 @@ class AtacanteGuionizado:
         self.nombre = perfil.nombre
         self.escenario = escenario
         self.rng = rng
+        self.nivel = NIVELES[perfil.agresividad]
+        self.ritmo = min(1.0, perfil.ritmo * self.nivel.factor_ritmo)
+        self.preferencia = perfil.preferencia_vuln
         self.distancia = distancias_a_datos(escenario)
         self._subredes_escaneadas: set[str] = set()
+        # (host, vuln) -> fallos acumulados. Es la memoria minima que necesita para no
+        # insistir siempre con la misma vulnerabilidad; cuanto mas agresivo, antes cambia.
+        self._fallos: dict[tuple[str, str], int] = {}
+        self._ultima: AccionAtaque | None = None
 
     def reiniciar(self) -> None:
         self._subredes_escaneadas.clear()
+        self._fallos.clear()
+        self._ultima = None
 
     # --- ayudas ---
 
@@ -84,18 +143,34 @@ class AtacanteGuionizado:
             if v in self.escenario.vulnerabilidades
             and self.escenario.vulnerabilidades[v].efecto == efecto
         ]
-        if self.perfil.preferencia_vuln == "ruido_bajo":
+        if self.preferencia == "ruido_bajo":
             cand.sort(key=lambda v: (v.ruido, -v.probabilidad_exito))
         else:
             cand.sort(key=lambda v: (-v.probabilidad_exito, v.ruido))
-        return [v.id for v in cand]
+        ids = [v.id for v in cand]
+        vivas = [v for v in ids if self._fallos.get((host_id, v), 0) < self.nivel.reintentos]
+        # Si ya agoto todas, vuelve a la lista completa: insistir es mejor que quedarse
+        # quieto, y el motor cobra el ruido de cada intento igual.
+        return vivas or ids
 
     # --- politica ---
 
+    def _anotar_fallo(self, obs: ObservacionAtacante) -> None:
+        prev, res = self._ultima, obs.ultimo_resultado
+        if prev is None or res is None or res.get("exito"):
+            return
+        if prev.objetivo and prev.vulnerabilidad:
+            clave = (prev.objetivo, prev.vulnerabilidad)
+            self._fallos[clave] = self._fallos.get(clave, 0) + 1
+
     def actuar(self, obs: ObservacionAtacante) -> AccionAtaque:
-        if self.rng.random() >= self.perfil.ritmo:
+        self._anotar_fallo(obs)
+        if self.rng.random() >= self.ritmo:
+            self._ultima = ESPERAR
             return ESPERAR
-        return self._decidir(obs) or self._escaneo_de_relleno(obs)
+        accion = self._decidir(obs) or self._escaneo_de_relleno(obs)
+        self._ultima = accion
+        return accion
 
     def _decidir(self, obs: ObservacionAtacante) -> AccionAtaque | None:
         controlados = obs.controlados
@@ -188,12 +263,60 @@ class AtacanteGuionizado:
         return ESPERAR
 
 
+def aplicar_agresividad(escenario: Escenario, nivel: int) -> Escenario:
+    """Devuelve el escenario con la evasion de cada cabeza de playa reescalada.
+
+    La agresividad no cabe entera en la politica del atacante: su parte efectiva es un
+    parametro del escenario. Se devuelve una copia; el escenario original no se toca,
+    porque las pruebas y las condiciones comparten la instancia cargada del YAML.
+    """
+    factor = NIVELES[nivel].factor_evasion
+    if factor == 1.0:
+        return escenario
+    atacantes = {
+        n: a.model_copy(update={"evasion": min(0.95, a.evasion * factor)})
+        for n, a in escenario.atacantes.items()
+    }
+    return escenario.model_copy(update={"atacantes": atacantes})
+
+
+def preparar(
+    escenario: Escenario,
+    semilla: int,
+    agresividad: int | None = None,
+    nombres: tuple[str, ...] = ("sigiloso", "ruidoso"),
+) -> tuple[Escenario, dict[str, AtacanteGuionizado]]:
+    """Punto de entrada unico de un episodio: escenario ajustado + atacantes.
+
+    Usar esto en vez de llamar a `aplicar_agresividad` y `construir_atacantes` por
+    separado, que es la via facil para que el nivel del escenario y el de la politica
+    terminen distintos sin que nadie lo note.
+    """
+    if agresividad is None:
+        return escenario, construir_atacantes(escenario, semilla, nombres)
+    esc = aplicar_agresividad(escenario, agresividad)
+    return esc, construir_atacantes(esc, semilla, nombres, agresividad)
+
+
 def construir_atacantes(
-    escenario: Escenario, semilla: int, nombres: tuple[str, ...] = ("sigiloso", "ruidoso")
+    escenario: Escenario,
+    semilla: int,
+    nombres: tuple[str, ...] = ("sigiloso", "ruidoso"),
+    agresividad: int | None = None,
 ) -> dict[str, AtacanteGuionizado]:
+    """Arma los atacantes del episodio.
+
+    `agresividad` sobreescribe el nivel de los dos perfiles a la vez. Se deja en None
+    (el del YAML) salvo que un experimento de dificultad lo fije a proposito, y dentro
+    de una comparacion A/B/C tiene que ser el mismo en las tres condiciones.
+    """
     from ..env.engine import flujo
 
     return {
-        n: AtacanteGuionizado(cargar_perfil(n), escenario, flujo(semilla, f"decision:{n}"))
+        n: AtacanteGuionizado(
+            cargar_perfil(n, agresividad=agresividad),
+            escenario,
+            flujo(semilla, f"decision:{n}"),
+        )
         for n in nombres
     }

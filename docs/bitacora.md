@@ -140,3 +140,43 @@ por tener el código escrito.
 - Decidir si una detección cuenta sólo por contención (aislar o restaurar) o también por investigar.
   El motor ya registra lo necesario para calcularlo de las dos formas, así que la decisión no está
   clavada en el código.
+
+## Semana 2 · 7 de diciembre de 2026 · Eje de agresividad e informe gráfico
+
+**Hecho.** La fase 1 quedó subida al repositorio (`aea3d7a`). Encima se añadió un eje de
+agresividad configurable para los atacantes (`agresividad: 0..3` en el perfil), la sonda
+`docs/sonda_agresividad.py` que lo mide, y `src/sandbox2v1/eval/report.py`, que genera un
+informe gráfico en HTML con SVG escrito a mano. 45 pruebas pasan.
+
+**Medido.** 200 semillas por celda, defensor por reglas:
+
+| nivel | factor de evasión | el defensor por reglas gana | hosts comprometidos | primera detección |
+| --- | --- | --- | --- | --- |
+| 0 contenida | ×0,7 | 78 % | 1,7 | turno 11,8 |
+| 1 normal | ×1,0 | 53 % | 2,4 | turno 9,8 |
+| 2 alta | ×1,5 | 38 % | 3,1 | turno 10,3 |
+| 3 máxima | ×2,2 | 32 % | 3,6 | turno 10,9 |
+
+**Sorpresa.** Las perillas evidentes de agresividad hacen al atacante *peor*. Escalar
+privilegios apenas tiene acceso le regala 7 puntos al defensor, porque gasta turnos y
+enciende alertas; ignorar el ruido al elegir vulnerabilidad le regala 2 más; filtrar
+objetivos por cercanía a los datos no hace absolutamente nada, porque la política ya
+ordenaba por distancia. El cuello de botella no es la velocidad del atacante sino el
+turno en que lo detectan, clavado en ~9,7 con casi cualquier política. Las tres perillas
+se borraron del código: el resultado está aquí y en `docs/diseno.md`, y el código en el
+historial de git.
+
+**Decidido.** La agresividad se implementa sobre la evasión, que es un parámetro del
+escenario, no de la política. `preparar()` es el punto de entrada único para que escenario
+y política no puedan quedar en niveles distintos. El nivel 1 sigue siendo el valor por
+defecto, así que la calibración de la fase 1 no se movió.
+
+**Decidido.** Las gráficas se escriben en SVG a mano en vez de matplotlib: añadir una
+dependencia pide confirmación, y de esta forma el informe se abre sin entorno y se
+versiona como texto. `curva_aprendizaje()` levanta una excepción si una condición viene
+sin episodios, para que ninguna versión del informe muestre una curva que no salió de
+episodios corridos.
+
+**Pendiente.** Fase 2: el defensor LLM sin memoria, `prompts/defensor_v1.md`,
+`eval/metrics.py` y el runner con salida JSONL. La curva A/B/C no se puede dibujar hasta
+que existan la fase 2 y la fase 3.
