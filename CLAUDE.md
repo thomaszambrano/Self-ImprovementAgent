@@ -30,6 +30,7 @@ Sandbox académico y defensivo: 2 atacantes guionizados (sigiloso y ruidoso) con
 - Informe gráfico: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.report` (listo, fase 1; escribe `runs/informe.html`)
 - Correr un experimento: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode --config configs/experiments/A_sin_memoria.yaml` (listo, fase 2; `--seed N` repetible para una sola semilla; una corrida larga va con `caffeinate -i`, porque si el Mac se suspende el proceso se para sin dar error)
 - Línea base sin LLM: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode --config configs/experiments/base_reglas.yaml` (listo, fase 2; no gasta API)
+- Ver un episodio turno a turno: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay runs/base_reglas/ep_0007.jsonl` (listo, fase 2; `--ver` en el runner lo genera y lo abre al acabar la corrida)
 - Condición C con reflexión: `... --config configs/experiments/C_reflexion.yaml` (pendiente, fase 3)
 
 ## Cómo trabajar

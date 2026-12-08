@@ -382,11 +382,11 @@ condiciones.
 
 ### Qué hay en cada JSONL
 
-Un archivo por episodio, `runs/<experimento>/ep_<semilla>.jsonl`, con cuatro clases de
+Un archivo por episodio, `runs/<experimento>/ep_<semilla>.jsonl`, con cinco clases de
 línea: `cabecera` (semilla, modelo exacto, versión de prompt, commit, nivel de
 agresividad), `turno` (una por acción de cualquier actor, con el campo `datos` que lleva
-el hallazgo de las investigaciones), `llm` (una por llamada: tokens, intentos, caché) y
-`metricas`.
+el hallazgo de las investigaciones), `llm` (una por llamada: tokens, intentos, caché),
+`estado` (una foto por turno, ver abajo) y `metricas`.
 
 La cabecera va primero y las métricas al final **a propósito**: si una corrida se corta a
 mitad, el archivo queda sin la línea de métricas y `cargar_metricas()` lo salta. Así una
@@ -396,6 +396,54 @@ corrida incompleta no se puede colar en una tabla, que es lo que pide la skill
 Para que esto funcionara hubo que añadir `datos` al registro del motor: sin él, el
 hallazgo de una investigación —la única información real que recibe el defensor— no
 quedaba en el JSONL y el episodio no se podía auditar sin volver a correrlo.
+
+### La foto por turno, y por qué tiene dos ramas
+
+Cada línea `estado` guarda el episodio tal como quedó al cerrar el turno, en **dos ramas
+que no se mezclan nunca**: `verdad` (quién controla qué host, qué hay aislado, qué alertas
+eran falsas, si alguien exfiltró) y `defensor` (las alertas que recibió, lo que investigó,
+sus falsos positivos). No se calcula nada al escribirla: se copia el estado.
+
+Que sean dos ramas y no un diccionario plano es la decisión, no un detalle de formato. La
+frontera de información pasa a ser una propiedad del archivo en vez de algo que haya que
+reconstruir después: cualquier herramienta que lea el JSONL puede dibujar dónde está ciego
+el defensor sin tener que adivinarlo, y si la verdad se filtrara alguna vez a la vista
+—que sería un fallo— se vería aquí. Hay una prueba que lo comprueba episodio a episodio.
+
+La foto se toma en `correr()`, después de cada `paso()`, y no al final de `paso()`: ese
+método sale antes por exfiltración, que es justo el turno que más interesa poder
+reproducir.
+
+Es aditivo: ningún campo existente cambia de significado, y volver a correr las 20
+semillas de `base_reglas` con la foto puesta devuelve exactamente las mismas métricas
+(60 % de victorias, 2,0 ± 1,9 hosts comprometidos, detección en 10,1 ± 6,3).
+
+### El visor de episodios
+
+`eval/replay.py` convierte un JSONL en una página que reproduce el episodio turno a turno.
+Las subredes son capas ordenadas por su distancia, en saltos de alcance, desde donde los
+atacantes entran de verdad (`escenario.atacantes[*].host`); los hosts son nodos y cada
+acción es un pulso que viaja por la conexión que usó. El orden de capas tiene que salir de
+la entrada y no del alcance a secas, porque el alcance entre subredes es casi simétrico:
+mirarlo sin un origen no distingue la ida de la vuelta, y la primera versión dibujaba la
+red al revés.
+
+Tres decisiones que valen la pena:
+
+- **El visor no simula nada.** Todo lo que pinta sale del archivo. Si algo no está en el
+  JSONL, no aparece: es la misma regla que impide que la bitácora invente cifras.
+- **El punto ciego es lo que la vista existe para enseñar.** Un host comprometido que el
+  defensor no ha confirmado ni aislado sale con borde ámbar. Eso es exactamente lo que una
+  tabla de medias no deja ver, y es la variable que la fase 3 quiere mover.
+- **El halo de alerta se olvida.** La atención que merece un host sube con cada alerta
+  recibida, más cuanto más severa, y decae un 28 % por turno. Sin ese olvido el halo acaba
+  encendido en toda la red a los pocos turnos y deja de decir nada.
+
+Un episodio grabado antes de que existiera la línea `estado` se abre igual, con un aviso
+visible y sin estado, en vez de rellenar los huecos con algo inventado. Los 20 episodios
+de la condición A están en ese caso: volver a correrlos cuesta ~900 000 tokens, así que la
+decisión de rehacerlos es del usuario, no automática.
+
 
 ### Veinte semillas, no cinco
 

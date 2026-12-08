@@ -5,6 +5,7 @@ Un episodio se guarda en su propio archivo con tres clases de linea:
     {"tipo": "cabecera", ...}   una: semilla, modelo exacto, version de prompt, commit
     {"tipo": "turno", ...}      una por accion de cualquier actor, con `datos`
     {"tipo": "llm", ...}        una por llamada al modelo: tokens, intentos, cache
+    {"tipo": "estado", ...}     una por turno: la verdad y la vista del defensor, separadas
     {"tipo": "metricas", ...}   una: el resultado ya medido
 
 La cabecera va primero y las metricas al final a proposito: si una corrida se corta a
@@ -23,6 +24,7 @@ import json
 import signal
 import subprocess
 import time
+import webbrowser
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -224,6 +226,7 @@ def correr_episodio(
     lineas = [cabecera]
     lineas += [{"tipo": "turno", **e} for e in resultado.registro]
     lineas += [{"tipo": "llm", **t} for t in turnos_llm]
+    lineas += [{"tipo": "estado", **i} for i in resultado.instantaneas]
     lineas.append({"tipo": "metricas", **metricas.model_dump(mode="json")})
     with ruta.open("w", encoding="utf-8") as f:
         for linea in lineas:
@@ -291,6 +294,27 @@ def correr_experimento(
     return filas
 
 
+def _abrir_visores(nombre: str, semillas: list[int], raiz: Path | None) -> None:
+    """Genera el visor de cada episodio corrido y abre el primero en el navegador.
+
+    La importacion va aqui dentro a proposito: correr un experimento no debe depender
+    del modulo de visualizacion, y asi un fallo del visor no tumba una corrida que ya
+    esta grabada en disco.
+    """
+    from ..eval.replay import construir
+
+    rutas = []
+    for s in semillas:
+        try:
+            rutas.append(construir(ruta_episodio(nombre, s, raiz)))
+        except Exception as e:  # noqa: BLE001
+            print(f"  semilla {s:3d}  visor no generado: {type(e).__name__}: {e}"[:200])
+    if not rutas:
+        return
+    print(f"\nvisores: {rutas[0].parent}  ({len(rutas)} episodios)")
+    webbrowser.open(rutas[0].resolve().as_uri())
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="Corre un experimento del sandbox 2v1.")
     p.add_argument("--config", required=True, help="YAML de configs/experiments/")
@@ -303,6 +327,8 @@ def main(argv: list[str] | None = None) -> None:
                    help="no corre nada: rehace la tabla desde los JSONL que ya estan en runs/")
     p.add_argument("--comparar", action="append", default=None,
                    help="otro experimento a poner en la misma tabla; repetible")
+    p.add_argument("--ver", action="store_true",
+                   help="al acabar, genera el visor HTML de cada episodio y abre el primero")
     args = p.parse_args(argv)
 
     cfg = ConfigExperimento.cargar(args.config)
@@ -342,6 +368,8 @@ def main(argv: list[str] | None = None) -> None:
           f"{(raiz or DIR_RUNS) / cfg.nombre}")
     if faltan:
         print(f"ATENCION: faltan las semillas {faltan}; la tabla no las incluye")
+    if args.ver:
+        _abrir_visores(cfg.nombre, [f.semilla for f in filas], raiz)
 
 
 if __name__ == "__main__":

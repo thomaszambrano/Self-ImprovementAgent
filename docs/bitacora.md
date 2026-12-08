@@ -289,3 +289,48 @@ está suspendido.
 **Pendiente.** Fase 3: reflexión, memoria y recuperación. La curva de aprendizaje A/B/C
 sigue sin poder dibujarse hasta que existan B y C; `curva_aprendizaje()` levanta una
 excepción si una condición viene vacía.
+
+## Semana 2 · 8 de diciembre de 2026 · El visor de episodios y la foto por turno
+
+**Hecho.** El JSONL guarda una foto por turno (línea `estado`) y `eval/replay.py` la
+convierte en una página que reproduce el episodio: las subredes como capas en el sentido
+en que avanza el atacante, los hosts como nodos y cada acción como un pulso. `--ver` en el
+runner genera el visor al acabar una corrida. 103 pruebas pasan.
+
+**Pedido.** «Una simulación gráfica, del tipo de las de redes neuronales, manteniendo la
+información importante y no sólo lo gráfico.» El informe de la fase 1 ya dibujaba medias
+por condición; lo que faltaba era poder mirar **un** episodio y entender qué pasó dentro.
+
+**Decidido: la frontera de información va en el archivo, no en el dibujo.** Cada línea
+`estado` tiene dos ramas que no se mezclan: `verdad` y `defensor`. Si el visor tuviera que
+reconstruir qué sabía el defensor a partir de la verdad, el primer error de reconstrucción
+sería invisible. Así la separación es verificable: hay una prueba que recorre todas las
+fotos y falla si un host comprometido aparece en la rama del defensor sin que éste lo haya
+investigado, aislado o recibido una alerta suya.
+
+**Medido: la foto no cambia el motor.** Las 20 semillas de `base_reglas` se volvieron a
+correr con la foto puesta y dan exactamente lo mismo que antes: 60 % de victorias, 2,0 ±
+1,9 hosts comprometidos, primera detección en 10,1 ± 6,3, 92 % de atacantes detectados.
+20 de 20 episodios llevan ya la foto, 562 turnos en total.
+
+**Error, corregido: la red se dibujaba al revés.** La primera versión ordenaba las capas
+por «quién alcanza a quién», y salía crítica → servidores → usuarios: el movimiento
+lateral se leía de derecha a izquierda. El motivo es que el alcance entre subredes es casi
+simétrico (servidores alcanza usuarios y usuarios alcanza servidores), así que mirarlo sin
+un origen no distingue la ida de la vuelta. Ahora la profundidad de una capa es su
+distancia en saltos desde donde los atacantes entran de verdad,
+`escenario.atacantes[*].host`, que es un dato del escenario y no una suposición del visor.
+
+**Error, corregido: el halo de alerta no se olvidaba.** Acumulaba la severidad máxima vista
+por host y nunca bajaba, así que a los pocos turnos toda la red estaba encendida y el halo
+dejaba de informar. Ahora decae un 28 % por turno: lo que se ve es dónde está la atención
+del defensor **ahora**, no dónde estuvo alguna vez.
+
+**Lo que la vista enseña y la tabla no.** En la semilla 7 de `base_reglas`, hacia el
+turno 17, el defensor tiene cuatro hosts aislados y cero falsos positivos —en la tabla es
+un defensor impecable— mientras `pc-03` y `srv-web-01` siguen comprometidos sin que él lo
+sepa. Ese es el punto ciego, y es la variable que la fase 3 quiere mover.
+
+**Pendiente, y cuesta.** Los 20 episodios de la condición A se grabaron antes de que
+existiera la foto, así que el visor los abre con un aviso y sin estado. Rehacerlos son
+~905.355 tokens de API; no se hace sin decidirlo a propósito.

@@ -35,11 +35,36 @@ PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --config configs/experiments/base_reglas.yaml               # línea base sin LLM, no gasta API
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --config configs/experiments/A_sin_memoria.yaml             # defensor LLM sin memoria
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay \
+    runs/base_reglas/ep_0007.jsonl                              # ver un episodio turno a turno
 ```
 
 Una corrida de 20 semillas dura horas y va en serie. Lánzala con `caffeinate -i`: si el Mac
 se suspende, el proceso se para sin dar error y el hueco en `runs/` parece un fallo del
 endpoint (ver `docs/bitacora.md`).
+
+### Ver un episodio
+
+`eval/replay.py` convierte un JSONL de `runs/` en una página que reproduce el episodio
+turno a turno: las subredes como capas de izquierda a derecha en el sentido en que avanza
+el atacante, los hosts como nodos, y cada acción como un pulso que viaja por la conexión
+que usó. Al lado, el panel con las acciones del turno, la razón que dio cada agente y las
+cifras.
+
+No simula nada: todo lo que dibuja sale del archivo. La página pinta la verdad y la vista
+del defensor por separado, así que lo que se ve de un vistazo es **el punto ciego**: los
+hosts comprometidos de verdad que el defensor todavía no sabe que lo están, en borde
+ámbar. Ésa es la información que una tabla de medias no deja ver.
+
+Para que una corrida abra el visor al acabar:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/base_reglas.yaml --ver
+```
+
+Los episodios grabados antes de la fase 2 no llevan la foto por turno; el visor los abre
+igual, con un aviso, y dibuja las acciones sin el estado.
 
 ## Instalar
 

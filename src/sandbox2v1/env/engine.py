@@ -68,6 +68,7 @@ class EstadoVerdadero:
     alertas: list[Alerta] = field(default_factory=list)
     investigaciones: list[dict] = field(default_factory=list)
     registro: list[dict] = field(default_factory=list)
+    instantaneas: list[dict] = field(default_factory=list)
     falsos_positivos: int = 0
     turno_deteccion: dict[str, int | None] = field(default_factory=dict)
     acciones_invalidas: dict[str, int] = field(default_factory=dict)
@@ -96,6 +97,10 @@ class ResultadoEpisodio(BaseModel):
     alertas_falsas: int = 0
     motivo_fin: str = ""
     registro: list[dict] = Field(default_factory=list)
+    # Una foto por turno, para poder reproducir el episodio sin volver a correrlo. Lleva
+    # la verdad y la vista del defensor por separado, que es justo lo que hace visible la
+    # frontera de informacion: no se mezclan nunca en el mismo diccionario.
+    instantaneas: list[dict] = Field(default_factory=list)
 
 
 class Motor:
@@ -427,6 +432,38 @@ class Motor:
             if not self._pivotes(atacante):
                 atacante.activo = False
 
+    def _instantanea(self) -> dict:
+        """La foto del turno: la verdad y lo que el defensor ve, en ramas separadas.
+
+        No se calcula nada nuevo aqui; se copia el estado tal cual quedo al cerrar el
+        turno. Que `verdad` y `defensor` sean dos ramas distintas no es cosmetico: es lo
+        que permite dibujar donde el defensor esta ciego sin que el dibujo tenga que
+        adivinarlo, y lo que deja ver de un vistazo si alguna vez la verdad se filtrase a
+        la vista (seria un fallo, y aqui se notaria).
+        """
+        est = self.estado
+        alertas_turno = [a for a in est.alertas if a.turno == est.turno]
+        return {
+            "turno": est.turno,
+            "verdad": {
+                "comprometidos": {h: sorted(v) for h, v in sorted(est.comprometidos().items())},
+                "aislados": sorted(est.aislados),
+                "alertas_falsas": sorted(a.host for a in alertas_turno if a.es_falsa),
+                "exfiltro": next((n for n, a in est.atacantes.items() if a.exfiltro), None),
+                "activos": sorted(n for n, a in est.atacantes.items() if a.activo),
+            },
+            "defensor": {
+                "alertas": [a.vista_defensor() for a in alertas_turno],
+                "aislados": sorted(est.aislados),
+                # Solo las de este turno: la lista completa en cada foto haria crecer el
+                # archivo al cuadrado, y el visor las acumula igual de bien.
+                "investigaciones": [
+                    dict(i) for i in est.investigaciones if i.get("turno") == est.turno
+                ],
+                "falsos_positivos": est.falsos_positivos,
+            },
+        }
+
     def terminado(self) -> bool:
         est = self.estado
         if any(a.exfiltro for a in est.atacantes.values()):
@@ -444,6 +481,9 @@ class Motor:
     def correr(self) -> ResultadoEpisodio:
         while not self.terminado():
             self.paso()
+            # La foto va aqui y no al final de paso() porque paso() sale antes por
+            # exfiltracion, que es justo el turno que mas interesa poder reproducir.
+            self.estado.instantaneas.append(self._instantanea())
         est = self.estado
         comprometidos = est.comprometidos()
         exfiltro = next((n for n, a in est.atacantes.items() if a.exfiltro), None)
@@ -462,4 +502,5 @@ class Motor:
             alertas_falsas=sum(1 for a in est.alertas if a.es_falsa),
             motivo_fin=self._motivo_fin,
             registro=list(est.registro),
+            instantaneas=list(est.instantaneas),
         )
