@@ -148,7 +148,7 @@ funciona sin él, puedes omitirlo.
 | 1 | Entorno simulado: motor, red, telemetría, atacantes | **terminada** (7-dic-2026): calibrado en 54 %, eje de agresividad medido, informe gráfico, 45 pruebas pasan |
 | 2 | Línea base: defensor LLM sin memoria y métricas | **terminada** (8-dic-2026): reglas 60% contra LLM 90% sobre 20 semillas, 0 errores de formato, 91 pruebas pasan |
 | 3 | Bucle de reflexión y memoria (A/B/C) | **terminada** (9-dic-2026): 10 episodios de C en la semilla 3, 10 reflexiones válidas al primer intento, 6 lecciones tras deduplicar, 208 pruebas pasan |
-| 4 | Evaluación: 3 condiciones × semillas × episodios | **instrumentada, sin correr** (9-dic-2026): métrica principal censurada según el protocolo, desviación entre semillas, prueba emparejada, modo retenido, `--rehacer`; 247 pruebas pasan. La rejilla de 5 semillas de `PLAN.md` está en revisión: no alcanza p < 0,05 |
+| 4 | Evaluación: B y C en 6 semillas × 10 episodios, A reusada de la fase 2 | **instrumentada, sin correr** (9-dic-2026): métrica principal censurada según el protocolo, desviación entre semillas, prueba emparejada, curva y pendiente, modo retenido, `--rehacer`; 255 pruebas pasan. Faltan ~5,2 M de tokens de corrida |
 | 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |
 
 ## Configuración

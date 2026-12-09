@@ -22,9 +22,24 @@ condicion: memoria_con_reflexion
 descripcion: Defensor LLM que reflexiona y recupera sus lecciones. La condicion del estudio.
 escenario: configs/scenarios/red_10_hosts.yaml
 agresividad: 1
-# La misma lista que A y B, en el mismo orden. La memoria se acumula DENTRO de cada
-# semilla y nunca cruza de una a otra.
-semillas: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+# Rejilla de la fase 4: SEIS semillas, no cinco y no veinte.
+#
+# Seis es el minimo que puede dar un resultado. La prueba del protocolo es una
+# permutacion de signos emparejada por semilla, y con n semillas su p bilateral mas
+# pequena es 2/2^n: con 5 semillas el minimo es 0,0625 y ninguna cantidad de episodios
+# baja de 0,05 (el n son las semillas, no los episodios). Con 6 el minimo es 0,03125.
+#
+# Veinte no se puede pagar: 20 x 10 episodios son ~9,5 millones de tokens por condicion.
+# Seis x 10 son ~2,8 millones, medidos sobre los 45.000 tokens por episodio de la corrida
+# real de la semilla 3. La semilla 3 ya esta corrida y se reusa tal cual, asi que aqui
+# faltan 0, 1, 2, 4 y 5 (~2,4 millones).
+#
+# La memoria se acumula DENTRO de cada semilla y nunca cruza de una a otra.
+semillas: [0, 1, 2, 3, 4, 5]
+# Semillas retenidas para el paso 2 (generalizacion), fijadas ahora y no despues de ver
+# los resultados: 100 a 105, que no se solapan con ninguna de entrenamiento. Se corren
+# con --retenidas y solo si B y C se separan en las de entrenamiento; si no se separan no
+# hay transferencia que medir y son ~0,8 millones de tokens que no compran nada.
 # Episodios seguidos por semilla. Sin secuencia no hay nada que acumular ni curva de
 # mejora que medir. 10 es lo que pide el criterio de la fase 3; la rejilla definitiva
 # (cuantas semillas x cuantos episodios, y si A se vuelve a correr con la misma rejilla)

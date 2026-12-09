@@ -108,7 +108,15 @@ def test_las_tres_configuraciones_cargan_y_solo_difieren_en_la_condicion(archivo
     cfg = ConfigExperimento.cargar(f"configs/experiments/{archivo}.yaml")
     assert cfg.condicion == condicion
     a = ConfigExperimento.cargar("configs/experiments/A_sin_memoria.yaml")
-    assert cfg.semillas == a.semillas
+    b = ConfigExperimento.cargar("configs/experiments/B_memoria_cruda.yaml")
+    c = ConfigExperimento.cargar("configs/experiments/C_reflexion.yaml")
+    # B y C tienen que correr EXACTAMENTE las mismas semillas: son las dos condiciones
+    # que se comparan entre si y la prueba empareja semilla con semilla.
+    assert b.semillas == c.semillas
+    # A es el control y lleva mas semillas corridas que la rejilla de la fase 4 (las 20
+    # de la fase 2, que se reusan sin volver a pagarlas). Basta que las de B y C esten
+    # dentro: la comparacion descarta las semillas que no estan en las dos condiciones.
+    assert set(cfg.semillas) <= set(a.semillas)
     assert cfg.escenario == a.escenario
     assert cfg.agresividad == a.agresividad
     assert cfg.defensor.model_dump() == a.defensor.model_dump()

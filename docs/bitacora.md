@@ -567,3 +567,33 @@ En la única secuencia de C que existe las tres pendientes apuntan hacia abajo: 
 sigiloso −0,55 turnos por episodio, falsos positivos −1,08, hosts comprometidos −0,35. Las tres con
 p = 1,00, porque con una semilla no hay signos que permutar. La dirección es la que esperaba la
 hipótesis y la evidencia es ninguna; las dos cosas a la vez, y la segunda es la que manda.
+
+**La rejilla, decidida por lo que cuesta y por lo que puede probar.** Seis semillas y no cinco,
+porque con cinco la permutación de signos tiene su p mínima en 0,0625 y el resultado es imposible
+por construcción. Seis y no veinte, porque veinte semillas por diez episodios son ~9,5 millones de
+tokens por condición y no hay con qué pagarlo.
+
+Tres recortes que no cuestan nada de evidencia, medidos y no estimados a ojo:
+
+- **A no se vuelve a correr.** Sin memoria, con temperatura 0 y caché por hash, el episodio 5 de una
+  semilla es el episodio 0 otra vez: la curva de A es plana por construcción. Las 20 semillas de la
+  fase 2 sirven de control porque la prueba empareja por semilla y descarta las que no están en las
+  dos condiciones. Ahorro: ~2,8 millones de tokens que compraban una recta ya conocida.
+- **La semilla 3 de C se reusa tal cual**, ~450.000 tokens.
+- **Las retenidas se aplazan.** Si B y C no se separan en las semillas de entrenamiento no hay
+  transferencia que medir, y son ~0,8 millones que no compran nada. Las semillas quedan fijadas
+  igual (100 a 105), ahora y no después de ver los resultados.
+
+Queda por pagar: C en 0, 1, 2, 4 y 5 (~2,4 millones) y B en 0 a 5 (~2,8 millones). Unas 1,7 horas
+en serie, con `caffeinate -i`.
+
+**El contador de crédito se queda como está, y ahora se sabe cuánto importa.** La duda era si
+`archivar_inutiles()` estaba dejando a C sin nada que recuperar antes de terminar la secuencia. Las
+líneas `recuperacion` de la corrida real dicen que no: el episodio 1 recuperó 1 lección, del 5 al 8
+recuperó 3, y el 9 recuperó 2. El sesgo del contador existe y muerde al final de una secuencia de
+diez; en secuencias más largas sería grave. Arreglarlo ahora obligaría a repetir la semilla 3 para
+que fuera comparable, así que el orden correcto es: correr la rejilla con el código que ya produjo
+datos, reportar el sesgo, y arreglarlo antes de alargar las secuencias.
+
+La caché ya ahorra entre el 8 % (A) y el 16 % (C) de las llamadas dentro de una corrida, y vive en
+disco: si una corrida se corta a medias, repetir esa semilla con `--rehacer` sale casi gratis.

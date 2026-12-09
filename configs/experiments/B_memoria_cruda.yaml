@@ -15,9 +15,11 @@ condicion: memoria_sin_reflexion
 descripcion: Defensor LLM con memoria cruda. Aisla el efecto de solo recordar.
 escenario: configs/scenarios/red_10_hosts.yaml
 agresividad: 1
-# La misma lista que A y C, en el mismo orden. La memoria se acumula DENTRO de cada
-# semilla y nunca cruza de una a otra.
-semillas: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+# La misma rejilla que C: seis semillas, el minimo con el que la permutacion de signos
+# puede bajar de 0,05 (con cinco su p minima es 0,0625). Ver el comentario largo en
+# C_reflexion.yaml. La memoria se acumula DENTRO de cada semilla y nunca cruza de una a
+# otra. ~2,8 millones de tokens, y B no se ha corrido nunca.
+semillas: [0, 1, 2, 3, 4, 5]
 # La misma rejilla que C, episodio por episodio: si B corriera secuencias mas cortas, la
 # curva de mejora de C tendria mas episodios donde mejorar y la comparacion no diria nada.
 episodios_por_secuencia: 10
