@@ -377,3 +377,51 @@ sabría si la mejora viene de reflexionar o solo de tener más contexto delante.
 y `memory/retrieve.py` (embeber, 20 candidatas por coseno, reordenar, 3 al prompt). El
 criterio de la fase son 10 episodios de C: unos 450.000 tokens contando lo medido en A
 (45.268 por episodio), más las reflexiones.
+
+## Semana 3 · 8 de diciembre de 2026 · El bucle cerrado, sin gastar un token todavía
+
+Los dos pasos que faltaban de la fase 3: la llamada de reflexión y la recuperación. Y el cableado
+en el runner, que es lo que convierte tres módulos en un experimento. Todo probado con dobles: 53
+pruebas nuevas, 208 en total, y ni una llamada al endpoint.
+
+**El cuello de botella es el experimento.** Al cerrar un episodio se le revela la verdad al
+defensor —quién estaba comprometido, por qué atacante, cuáles de sus contenciones fueron falsos
+positivos— y de ahí sale una lección de 120 palabras como mucho, que solo se guarda si cita un
+tipo de alerta que de verdad ocurrió. Eso es lo único que viaja al episodio siguiente. Si viajara
+el informe entero, C ganaría por tener más contexto delante y no por reflexionar, que es
+exactamente lo que B está puesto a descartar. Por eso el resumen crudo de B es la misma función,
+sin pedir lección.
+
+**Un error del informe que habría envenenado las lecciones.** Una acción que el motor rechazó
+—aislar un host que no existe— se marcaba como «falso positivo, el host estaba limpio». El informe
+le contaba al defensor un error que no había cometido. Lo encontró una prueba del informe, no una
+del motor, y ahora el fallo se comprueba antes que el veredicto.
+
+**La primera recuperación no gasta llamada.** Dentro de una secuencia el escenario es constante, así
+que un vector sobre el escenario no distingue entre lecciones. El bloque del turno 0 son las
+lecciones de más evidencia, elegidas localmente; la primera recuperación de verdad espera al turno
+3, cuando ya hay alertas. Se repite en el turno 10 porque el patrón cambia a mitad: el ruidoso cae
+pronto y el sigiloso aparece después.
+
+**Un problema de orden que no dio ningún fallo.** Las recuperaciones pasan durante el episodio,
+pero la ficha del episodio solo existe después, cuando ya hay métricas. Registrarlas en el momento
+no tenía de qué colgar, y sin eso no se puede repartir crédito a ninguna lección ni atribuir nada
+en el análisis. Ahora se acumulan y se vuelcan cuando la ficha existe.
+
+**El orden del cierre, que tampoco es intercambiable.** La media móvil se calcula antes de guardar
+la ficha: si no, el episodio entra en la media contra la que se juzga a sí mismo. Y la reflexión va
+después de escribir el JSONL completo, en un gancho: un fallo del endpoint de reflexión no puede
+dejar a medias un episodio que ya está medido. Tres pruebas comprueban que una lección inválida, un
+embedding caído o un episodio cortado no tumban la secuencia.
+
+**Lo que esta fase no va a poder afirmar.** Dentro de una semilla, los 10 episodios corren el mismo
+escenario con los mismos guiones. Si C mejora, la explicación honesta puede ser memorización de esa
+trayectoria y no habilidad transferible. La prueba de generalización es evaluar la memoria de una
+secuencia en una semilla que no vio nunca; es una decisión de la fase 4 y está anotada como riesgo
+de diseño.
+
+**Estado.** El código del bucle está completo y probado en seco. Falta lo que cuesta: la corrida de
+10 episodios de C que pide el criterio de la fase, unos 450.000 tokens según lo medido en A (45.268
+por episodio) más las reflexiones. Antes de eso hay dos decisiones de rejilla: A se queda en 1
+episodio por semilla y el control de la fase 4 tendrá que correrse con otro nombre, porque mezclar
+`ep_0000.jsonl` con `ep_0000_00.jsonl` en la misma tabla sería mezclar dos rejillas distintas.

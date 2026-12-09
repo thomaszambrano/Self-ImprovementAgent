@@ -16,6 +16,13 @@ agresividad: 1
 # base queda en el techo, donde ninguna diferencia es medible; a 20 semillas gana 60 %,
 # dentro de la banda 30-60 % de la calibracion. Esta misma lista se reusa en B y C.
 semillas: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+# Se queda en 1 episodio por semilla, que es lo que ya esta corrido en runs/A_sin_memoria.
+# B y C corren secuencias de 10, asi que el control de la fase 4 hay que correrlo con la
+# misma rejilla y con OTRO nombre: si se reusa este, los 20 archivos de la fase 2
+# (ep_0000.jsonl) y los nuevos (ep_0000_00.jsonl) acabarian en la misma tabla, mezclando
+# dos rejillas distintas. Sin memoria el indice del episodio no cambia nada del defensor,
+# pero si cambia contra que se compara.
+episodios_por_secuencia: 1
 defensor:
   tipo: llm
   rol: defensor           # se resuelve en configs/modelos.yaml

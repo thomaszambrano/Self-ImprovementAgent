@@ -529,6 +529,99 @@ parametrizada carga las tres y compara campo por campo: si alguien toca el escen
 B, la comparación deja de ser justa y la prueba lo dice. B existe para aislar «solo recordar»: sin
 ella, si C gana no se sabría si la mejora viene de reflexionar o simplemente de tener más contexto.
 
+## 8.f El bucle cerrado: reflexión, recuperación y secuencia (fase 3, pasos 2 y 3)
+
+### Dónde se cruza la frontera de información, exactamente
+
+Durante el episodio el defensor solo ve lo que entrega `observation.py`. La frontera se cruza en
+un único sitio: `informe_de_episodio()`, después de que el episodio esté medido y escrito en disco.
+Ahí sí se le dice qué hosts estaban comprometidos de verdad, por qué atacante, cuáles de sus
+contenciones fueron falsos positivos y cuántas alertas eran ruido. No es una fuga: es el material
+del que tiene que salir la lección, y es lo que un analista tendría después de un incidente.
+
+Lo que pasa al episodio siguiente no es ese informe, sino una lección validada de 120 palabras como
+mucho que cita un tipo de alerta que de verdad ocurrió. Ese cuello de botella es el experimento:
+si pasara el informe entero, C ganaría por tener más contexto y no por reflexionar, que es
+justamente lo que B está puesto a descartar. Por eso el resumen crudo de B es **la misma función**
+`informe_de_episodio()`, sin pedir lección: B no es «menos información que C», es la misma
+información sin destilar.
+
+### El informe se ordena para que lo que se corta sea el ruido
+
+Las alertas se agrupan por `(tipo, host)` y se ordenan por número de repeticiones, no
+cronológicamente. Si hay que truncar —el tope son 12 grupos y 30 líneas de acción— se cae lo que
+pasó una vez, no el patrón que se repitió doce veces. Las acciones se truncan al revés, por el
+principio: los últimos turnos son los que explican cómo acabó.
+
+Un detalle que salió como error y no como idea: una acción que el motor rechazó (aislar un host
+que no existe) se marcaba como «falso positivo, el host estaba limpio». Es decir, el informe le
+contaba al defensor un error que no había cometido, y la lección habría salido de ahí. El orden de
+las comprobaciones ahora pone el fallo primero, y una prueba lo fija.
+
+### Recuperar dos veces, y la primera sin gastar llamada
+
+El bloque del turno 0 no se arma embebiendo nada. Dentro de una secuencia el escenario es constante
+—la misma red, los mismos atacantes, la misma semilla—, así que un vector sobre el escenario no
+discrimina entre lecciones: todas se parecen igual. En su lugar, el bloque inicial son las lecciones
+de más evidencia, elegidas localmente, a coste cero. La primera recuperación de verdad espera al
+turno 3, cuando ya hay alertas que son lo único que distingue un episodio de otro. Se repite en el
+turno 10 porque el patrón cambia a mitad: el atacante ruidoso suele caer pronto y el sigiloso
+aparece después. Dos recuperaciones por episodio son cuatro llamadas (dos de embedding y dos de
+rerank), y el techo del prompt son ~600 tokens.
+
+La condición A no entra aquí por ninguna puerta: `Recuperador.activo` es falso y no hay camino
+alternativo. Una prueba le pasa dobles que levantan excepción si alguien los llama.
+
+### Las recuperaciones se acumulan y se vuelcan al final
+
+Esto se arregló por razonar el orden, no por un fallo: las recuperaciones pasan **durante** el
+episodio, pero la ficha del episodio —y su identificador— solo existe **después**, cuando ya hay
+métricas. Registrarlas en el momento no tenía de qué colgar, y sin eso `acreditar()` no podía
+repartir crédito a ninguna lección. Ahora el recuperador las guarda en memoria y `volcar(eid)` las
+escribe cuando la ficha existe; es idempotente y se salta los fallos.
+
+### El orden dentro de `correr_secuencia`, que sí importa
+
+Por episodio: media móvil → correr → medir → escribir el JSONL → reflexionar → embeber como
+`passage` → guardar la ficha → guardar la lección → volcar recuperaciones → acreditar → archivar.
+
+Dos puntos no son intercambiables. La **media móvil se calcula antes** de guardar la ficha: si se
+calculara después, el episodio entraría en la media contra la que se juzga a sí mismo, y el crédito
+mediría ruido. Y **la reflexión pasa después de escribir el JSONL completo**, en el gancho
+`al_terminar`: un fallo del endpoint de reflexión no puede dejar a medias un episodio que ya está
+medido. Una prueba fija el primer orden; tres fijan que una reflexión inválida, un embedding caído
+o un episodio cortado no tumban la secuencia.
+
+El crédito es del grupo de lecciones que estuvo delante, no de una: con tres lecciones en el prompt
+no hay forma de saber cuál ayudó. Por eso la utilidad solo sirve para **archivar** lo que coincide
+repetidamente con episodios peores que la media, nunca como resultado del experimento. Empatar
+cuenta como útil, porque exigir mejora estricta castigaría a las lecciones de una secuencia que ya
+está en su suelo.
+
+### Guardar y buscar no son el mismo papel
+
+Lo que se guarda se embebe como `passage` y la consulta como `query`. El endpoint de NVIDIA
+distingue los dos, y mezclarlos degrada la recuperación sin fallar de forma visible. Una prueba
+comprueba que en una secuencia de C aparecen los dos tipos.
+
+### Los archivos y el nombre corto
+
+Con un episodio por semilla el archivo sigue siendo `ep_0007.jsonl`, igual que en la fase 2; dentro
+de una secuencia es `ep_0007_03.jsonl`. No es cosmética: los 20 episodios de A que ya están en
+`runs/` siguen siendo legibles con el mismo comando de `replay`, y una prueba lo fija. El riesgo
+que deja abierto es mezclar rejillas: si A se volviera a correr con secuencias bajo el mismo
+nombre, los archivos de la fase 2 y los nuevos acabarían en la misma tabla. Por eso `A_sin_memoria`
+se queda en 1 episodio por semilla y el comentario del YAML dice que el control de la fase 4 va con
+otro nombre.
+
+### Lo que esta fase no puede afirmar todavía
+
+Dentro de una semilla el escenario y los guiones de los atacantes son idénticos en los 10
+episodios. Si C mejora, la explicación honesta puede ser memorización de esa trayectoria y no
+habilidad defensiva transferible. La prueba de generalización sería evaluar la memoria de una
+secuencia en una semilla que no vio nunca, y eso es una decisión de la fase 4: medir las dos cosas
+por separado, o decir claramente que lo medido es adaptación a una red concreta.
+
 ## 9. Riesgos de diseño
 
 | Riesgo | Por qué importa | Mitigación |
@@ -537,6 +630,7 @@ ella, si C gana no se sabría si la mejora viene de reflexionar o simplemente de
 | Fuga del estado verdadero | infla todos los resultados sin fallar de forma visible | `observation.py` separado, con prueba dedicada |
 | Memoria entre semillas | infla la condición C | clave `(condicion, semilla)` y semillas de prueba de solo lectura |
 | Reflexiones genéricas | C no supera a B y el resultado es nulo por construcción | esquema obligatorio, validación y archivo por baja utilidad |
+| Memorizar la trayectoria | dentro de una semilla el escenario y los atacantes no cambian, así que «mejorar» puede ser recordar un episodio concreto | la fase 4 decide: evaluar la memoria de una secuencia en una semilla no vista, o limitar lo que se afirma a adaptación a una red concreta |
 | Variabilidad del LLM | ruido entre corridas | temperatura 0.2, caché, 5 semillas, se reporta la desviación |
 | Retiro de un endpoint | la corrida se corta a medias | modelo en configuración, reservas verificadas, caché en disco |
 

@@ -31,7 +31,7 @@ Sandbox académico y defensivo: 2 atacantes guionizados (sigiloso y ruidoso) con
 - Correr un experimento: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode --config configs/experiments/A_sin_memoria.yaml` (listo, fase 2; `--seed N` repetible para una sola semilla; una corrida larga va con `caffeinate -i`, porque si el Mac se suspende el proceso se para sin dar error)
 - Línea base sin LLM: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode --config configs/experiments/base_reglas.yaml` (listo, fase 2; no gasta API)
 - Ver un episodio turno a turno: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay runs/base_reglas/ep_0007.jsonl` (listo, fase 2; `--ver` en el runner lo genera y lo abre al acabar la corrida)
-- Condiciones B y C: `... --config configs/experiments/B_memoria_cruda.yaml` y `C_reflexion.yaml` (configuraciones y almacén listos, fase 3 paso 1; aún no corren porque faltan `memory/reflect.py` y `memory/retrieve.py`)
+- Condiciones B y C: `... --config configs/experiments/B_memoria_cruda.yaml` y `C_reflexion.yaml` (código completo y probado en seco, fase 3; `--episodios N` manda sobre `episodios_por_secuencia` del YAML. **Nunca se han corrido de verdad**: 10 episodios de C son ~450.000 tokens, así que pide confirmación antes de lanzarlo)
 
 ## Cómo trabajar
 - Explica en español las decisiones de diseño. Pide confirmación antes de cambios grandes (estructura, esquemas, métricas, dependencias).

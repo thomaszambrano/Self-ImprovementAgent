@@ -34,6 +34,10 @@ class MetricasEpisodio(BaseModel):
     """Las metricas de PLAN.md, mas lo que hace falta para auditar la corrida."""
 
     semilla: int
+    # Posicion del episodio dentro de la secuencia de su semilla, desde 0. En la fase 2
+    # toda semilla era un solo episodio y vale 0; en la fase 3 es el eje de la curva de
+    # mejora, que es lo que distingue A de B y de C.
+    indice_en_secuencia: int = 0
     condicion: str = ""
     defensor: str = ""
     modelo: str = ""
@@ -89,6 +93,7 @@ def _reparto(registro: Sequence[dict]) -> dict[str, int]:
 def medir(
     resultado,
     *,
+    indice_en_secuencia: int = 0,
     condicion: str = "",
     defensor: str = "",
     modelo: str = "",
@@ -110,6 +115,7 @@ def medir(
     llm = telemetria_llm or {}
     return MetricasEpisodio(
         semilla=resultado.semilla,
+        indice_en_secuencia=indice_en_secuencia,
         condicion=condicion,
         defensor=defensor,
         modelo=modelo,
