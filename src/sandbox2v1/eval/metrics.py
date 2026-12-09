@@ -10,8 +10,15 @@ premiar.
 Aun asi se reportan `turno_primera_confirmacion` (primer turno en que una investigacion
 dio positivo) y `demora_confirmar_a_contener`. Se anadieron creyendo que esa distancia era
 lo que una reflexion util deberia acortar en la fase 3; los datos de la condicion A dicen
-que ya esta en su minimo (1 turno en 14 de 16 episodios con dato), asi que se guardan para
-auditar pero la metrica con recorrido es `falsos_positivos`. Ver docs/diseno.md 8.d.
+que ya esta en su minimo (1 turno en 14 de 16 episodios con dato), asi que se guardan solo
+con fines de auditoria. Ver docs/diseno.md 8.d.
+
+**La metrica principal no se elige aqui.** Esta preregistrada en docs/protocolo.md desde la
+fase 0: turnos hasta la primera deteccion correcta del atacante sigiloso, censurada en el
+tope de turnos cuando no ocurre. Elegirla despues de ver los datos seria escoger el
+analisis que conviene, y un preregistro existe justamente como defensa contra eso. En las
+notas de la fase 2 se llamo "metrica con recorrido" a `falsos_positivos` porque es la que
+tiene mas rango; eso sigue siendo cierto y no la convierte en la metrica de la hipotesis.
 
 Nada aqui llama al LLM ni toca el motor: se calcula sobre un `ResultadoEpisodio` ya
 cerrado, de modo que cualquier tabla se rehace desde los JSONL de `runs/`.
@@ -27,6 +34,16 @@ from pydantic import BaseModel, Field
 from ..env.actions import CONTENCION, TipoDefensa
 
 ATACANTES = ("sigiloso", "ruidoso")
+# La metrica principal esta preregistrada en docs/protocolo.md: turnos hasta la primera
+# deteccion correcta del atacante **sigiloso**. El ruidoso se detecta casi siempre por
+# volumen de alertas, asi que ahi una leccion pasada no cambia la decision. El protocolo
+# tambien fija la via de escape: si el sigiloso resultara indetectable en todas las
+# condiciones no habria margen que medir y pasaria a ser hosts_comprometidos. Los datos
+# de la fase 2 dicen que no es el caso (5 % de censura en A), asi que sigue siendo esta.
+METRICA_PRINCIPAL = "sigiloso"
+# Tope de turnos del escenario, que es el valor con el que se censura una deteccion que
+# nunca ocurrio. Coincide con `turnos_maximos` de configs/scenarios/red_10_hosts.yaml.
+TOPE_TURNOS = 40
 _CONTENCION = {t.value for t in CONTENCION}
 
 
@@ -67,6 +84,18 @@ class MetricasEpisodio(BaseModel):
     tokens_salida: int = 0
     latencia_s: float = 0.0
     desde_cache: bool = False
+
+    @property
+    def deteccion_sigiloso_censurada(self) -> int:
+        """La metrica principal del protocolo, ya lista para restar semilla a semilla.
+
+        Es un campo calculado y no uno guardado porque el JSONL tiene que conservar la
+        verdad cruda: `None` significa "no se detecto", y censurar en el tope es una
+        decision de analisis que esta escrita en docs/protocolo.md. Guardar 40 en el
+        JSONL haria imposible distinguir despues un 40 real de un nunca.
+        """
+        t = self.turno_deteccion.get(METRICA_PRINCIPAL)
+        return TOPE_TURNOS if t is None else t
 
 
 def _primera_confirmacion(registro: Sequence[dict]) -> int | None:
@@ -160,7 +189,7 @@ def _coherencia(resultado, registro: Sequence[dict]) -> None:
         raise AssertionError("hay detecciones sin ninguna accion de contencion en el registro")
 
 
-def resumen(metricas: Iterable[MetricasEpisodio]) -> dict:
+def resumen(metricas: Iterable[MetricasEpisodio], *, tope_turnos: int = TOPE_TURNOS) -> dict:
     """Media y desviacion por condicion, como pide PLAN.md.
 
     Con pocas semillas la desviacion importa mas que la media, asi que las dos salen
@@ -177,21 +206,55 @@ def resumen(metricas: Iterable[MetricasEpisodio]) -> dict:
             "desv": round(statistics.stdev(valores), 3) if len(valores) > 1 else 0.0,
         }
 
-    detecciones = [t for f in filas for t in f.turno_deteccion.values() if t is not None]
+    # Deteccion por atacante y **censurada**, como pide docs/protocolo.md: si nunca se
+    # detecta, se registra el tope de turnos y se reporta aparte el porcentaje censurado.
+    # Promediar solo los episodios con deteccion premiaba fallar: un defensor que detecta
+    # al sigiloso 2 veces de 10, pero rapido, salia con mejor media que uno que lo detecta
+    # siempre. Y promediar los dos atacantes juntos escondia la metrica principal, que es
+    # el sigiloso: el ruidoso se detecta casi siempre por volumen de alertas.
+    deteccion = {}
+    for a in ATACANTES:
+        crudos = [f.turno_deteccion.get(a) for f in filas]
+        censurados = [x for x in crudos if x is None]
+        valores = [float(tope_turnos if x is None else x) for x in crudos]
+        deteccion[a] = {
+            **par(valores),
+            "censura": round(len(censurados) / len(crudos), 3),
+            "tope": tope_turnos,
+        }
+
+    # La desviacion entre semillas, que es la que vale para comparar condiciones. Dentro
+    # de una secuencia los episodios comparten memoria y no son independientes, asi que
+    # su desviacion mide variacion interna, no variabilidad entre corridas.
+    def entre_semillas(campo: str) -> dict[str, float]:
+        por_semilla: dict[int, list[float]] = {}
+        for f in filas:
+            por_semilla.setdefault(f.semilla, []).append(float(getattr(f, campo)))
+        medias = [statistics.mean(v) for v in por_semilla.values()]
+        return par(medias)
+
+    principal = deteccion[METRICA_PRINCIPAL]
     demoras = [f.demora_confirmar_a_contener for f in filas if f.demora_confirmar_a_contener is not None]
     return {
         "n": len(filas),
+        "n_semillas": len({f.semilla for f in filas}),
+        "episodios_por_semilla": round(len(filas) / len({f.semilla for f in filas}), 2),
+        "principal": {"atacante": METRICA_PRINCIPAL, **principal},
+        "entre_semillas": {
+            c: entre_semillas(c)
+            for c in ("hosts_comprometidos", "falsos_positivos", "turnos")
+        },
         "condicion": filas[0].condicion,
         "defensor": filas[0].defensor,
         "modelo": filas[0].modelo,
         "version_prompt": filas[0].version_prompt,
         "agresividad": filas[0].agresividad,
-        "semillas": sorted(f.semilla for f in filas),
+        "semillas": sorted({f.semilla for f in filas}),
         "victorias": round(sum(f.defensor_gana for f in filas) / len(filas), 3),
         "hosts_comprometidos": par([f.hosts_comprometidos for f in filas]),
         "falsos_positivos": par([f.falsos_positivos for f in filas]),
         "turnos": par([f.turnos for f in filas]),
-        "turno_deteccion": par([float(t) for t in detecciones]) if detecciones else None,
+        "turno_deteccion": deteccion,
         "atacantes_detectados": round(
             sum(f.atacantes_detectados for f in filas) / (len(ATACANTES) * len(filas)), 3
         ),
@@ -203,18 +266,34 @@ def resumen(metricas: Iterable[MetricasEpisodio]) -> dict:
 
 
 def tabla(resumenes: Sequence[dict]) -> str:
-    """Tabla de texto para la bitacora. Cada celda sale de `resumen()`, no de la mano."""
+    """Tabla de texto para la bitacora. Cada celda sale de `resumen()`, no de la mano.
+
+    La columna `sigiloso` es la metrica principal del protocolo, ya censurada en el tope
+    de turnos, con el porcentaje censurado al lado: sin ese porcentaje la media no se
+    puede leer. La desviacion de `compr` y `falsos+` es **entre semillas**, no entre
+    episodios, porque los episodios de una secuencia comparten memoria.
+    """
     cab = (
-        f"{'condicion':22s} {'n':>3s} {'gana':>6s} {'compr':>11s} {'falsos+':>11s} "
-        f"{'detecc':>11s} {'%det':>6s} {'errJSON':>8s} {'tok_in':>8s} {'tok_out':>8s}"
+        f"{'condicion':22s} {'n':>3s} {'sem':>4s} {'gana':>6s} {'sigiloso':>12s} {'cens':>5s} "
+        f"{'ruidoso':>12s} {'compr':>11s} {'falsos+':>11s} {'errJSON':>8s} "
+        f"{'tok_in':>8s} {'tok_out':>8s}"
     )
     lineas = [cab, "-" * len(cab)]
     for r in resumenes:
         pm = lambda c: f"{c['media']:.1f}+-{c['desv']:.1f}" if c else "--"  # noqa: E731
+        det = r["turno_deteccion"]
+        entre = r.get("entre_semillas") or {}
         lineas.append(
-            f"{(r['condicion'] or r['defensor'])[:22]:22s} {r['n']:3d} {r['victorias']:6.0%} "
-            f"{pm(r['hosts_comprometidos']):>11s} {pm(r['falsos_positivos']):>11s} "
-            f"{pm(r['turno_deteccion']):>11s} {r['atacantes_detectados']:6.0%} "
+            f"{(r['condicion'] or r['defensor'])[:22]:22s} {r['n']:3d} "
+            f"{r.get('n_semillas', 0):4d} {r['victorias']:6.0%} "
+            f"{pm(det['sigiloso']):>12s} {det['sigiloso']['censura']:5.0%} "
+            f"{pm(det['ruidoso']):>12s} "
+            f"{pm(entre.get('hosts_comprometidos') or r['hosts_comprometidos']):>11s} "
+            f"{pm(entre.get('falsos_positivos') or r['falsos_positivos']):>11s} "
             f"{r['errores_de_formato']:8d} {r['tokens_entrada']:8d} {r['tokens_salida']:8d}"
         )
+    por_semilla = {r.get("episodios_por_semilla") for r in resumenes}
+    if por_semilla - {1, 1.0, None}:
+        lineas.append("compr y falsos+: desviacion entre semillas (los episodios de una "
+                      "secuencia no son independientes).")
     return "\n".join(lineas)

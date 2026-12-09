@@ -66,10 +66,11 @@ la siguiente exista todavía.
 | `memory/store.py` | SQLite con el vector de cada reflexión, crédito y archivo | **listo (fase 3)** |
 | `memory/reflect.py` | el informe de cierre, la llamada con un reintento y el descarte | **listo (fase 3)** |
 | `memory/retrieve.py` | bloque inicial sin llamadas, recupera 20, reordena, devuelve 3 | **listo (fase 3)** |
-| `runner/episode.py` | un episodio, una secuencia y un experimento; escribe el JSONL | **listo (fases 2 y 3)** |
-| `eval/metrics.py` | las métricas del protocolo | **listo (fase 2)** |
+| `runner/episode.py` | un episodio, una secuencia, un experimento y el modo retenido; escribe el JSONL | **listo (fases 2, 3 y 4)** |
+| `eval/metrics.py` | las métricas del protocolo, con la principal censurada en el tope | **listo (fases 2 y 4)** |
+| `eval/stats.py` | permutación exacta de signos emparejada por semilla, y el techo 2/2ⁿ | **listo (fase 4)** |
 | `eval/replay.py` | el visor HTML de un episodio, turno a turno | **listo (fase 2)** |
-| `eval/report.py` | el informe gráfico; las curvas y la prueba estadística son de la fase 4 | **listo (fase 1)**, ampliable |
+| `eval/report.py` | el informe gráfico; las curvas A/B/C siguen pendientes | **listo (fase 1)**, ampliable |
 
 `runner/experiment.py` no existe y no va a existir: `correr_secuencia` y `correr_experimento` viven
 en `runner/episode.py`, porque un experimento es un bucle sobre episodios y separarlos obligaba a
@@ -634,6 +635,119 @@ episodios. Si C mejora, la explicación honesta puede ser memorización de esa t
 habilidad defensiva transferible. La prueba de generalización sería evaluar la memoria de una
 secuencia en una semilla que no vio nunca, y eso es una decisión de la fase 4: medir las dos cosas
 por separado, o decir claramente que lo medido es adaptación a una red concreta.
+
+## 8.g Lo que la fase 4 necesitaba antes de gastar un token (fase 4, preparación)
+
+Una revisión externa del repositorio encontró cinco defectos. Cuatro eran de medición y se
+arreglaron antes de lanzar nada, porque los cuatro producen números que parecen mejores de lo que
+son. Esta sección documenta los arreglos y la herramienta estadística que faltaba.
+
+### La métrica principal estaba pre-registrada y el código no la calculaba
+
+`docs/protocolo.md` fija como métrica principal el turno de la **primera detección correcta del
+atacante sigiloso**, y dice qué hacer cuando no ocurre: se registra 40 (censurado) y se reporta
+aparte el porcentaje de censura. El `resumen()` de la fase 2 hacía otra cosa: promediaba los dos
+atacantes juntos y descartaba los episodios sin detección. Descartarlos no es neutro: quita
+justamente los peores casos, así que una condición que falla más puede salir con mejor media.
+
+En una prueba el efecto se ve directo: dos episodios, uno detecta en el turno 4 y el otro nunca.
+La media vieja era 4,0; la censurada es 22,0 con 50 % de censura. El arreglo es una propiedad
+calculada, `deteccion_sigiloso_censurada`, no un campo guardado: el JSONL sigue escribiendo `None`
+cuando no hubo detección, que es el dato crudo, y el tope de 40 se aplica al leer. Así el archivo no
+miente y la tabla tampoco.
+
+La tentación, que estuvo sobre la mesa, era pre-registrar en su lugar `falsos_positivos`, que tiene
+mucho más recorrido entre condiciones. Tener recorrido no convierte a una métrica en la métrica de
+la hipótesis, y elegirla después de ver los datos es exactamente lo que un pre-registro existe
+evitar. La métrica principal se queda como está, y la escotilla del protocolo (cambiar a hosts
+comprometidos si el sigiloso fuera indetectable en todas las condiciones) no aplica: la censura en A
+es del 5 %.
+
+### La desviación era entre episodios dependientes, no entre semillas
+
+En B y C una semilla son 10 episodios en orden, con la memoria acumulándose. Promediarlos como 10
+observaciones independientes y sacar la desviación de ahí da una impresión de precisión que no
+existe: la varianza que importa es la de entre corridas, no la de dentro de una. Ahora `resumen()`
+promedia primero por semilla y saca la desviación de esas medias, y la tabla trae una columna `sem`
+con cuántas semillas hay detrás de cada fila.
+
+El efecto sobre la única secuencia real de C es que las desviaciones pasan a `±0,0`. Es lo honesto:
+una semilla no lleva información sobre variabilidad. Antes el código mostraba `±1,6` y `±9,8`, que
+era la dispersión entre episodios de la misma corrida disfrazada de dispersión entre corridas.
+
+### Repetir una corrida reutilizaba la memoria de la anterior
+
+La memoria vive en una SQLite por nombre de experimento y nunca se limpiaba al empezar. Repetir
+configuración y semilla significaba que los episodios nuevos podían recuperar lecciones de la
+corrida vieja, y además los JSONL se sobrescribían. Contaminación silenciosa, que es la peor clase.
+
+Ahora correr sobre un experimento que ya tiene episodios de esas semillas **falla** con un
+`FileExistsError` que nombra las semillas sucias y la salida: `--rehacer`, que borra los JSONL y la
+memoria de esas semillas y solo de ésas. El valor por defecto es fallar, no limpiar, porque borrar
+450.000 tokens de datos por accidente es más caro que un mensaje de error.
+
+### El JSONL guardaba el modelo pedido, no el devuelto
+
+`RespuestaChat` ya traía el identificador que devuelve el endpoint, pero se perdía antes de llegar
+al archivo. Si el endpoint sirve una variante distinta de la pedida, la corrida deja de ser
+reproducible y nada lo delata. Ahora `TurnoLLM` lleva `modelo_devuelto` y la cabecera del episodio
+trae `modelos_devueltos`.
+
+### El quinto defecto sigue abierto a propósito
+
+`veces_recuperada` sube en cada turno en que la lección aparece (0, 3 y 10), mientras `veces_util`
+sube una vez por episodio. El techo real de la proporción es 1/3, por debajo del umbral de 0,30 con
+que `archivar_inutiles()` retira lecciones. El arreglo es de una línea —contar episodios contra
+episodios—, pero los números «5 recuperaciones» y «0,3» están literales en el paso 8 de `PLAN.md`,
+y cambiar una métrica se pregunta antes. Queda anotado y sin tocar.
+
+### La prueba estadística, y el techo que impone el número de semillas
+
+`eval/stats.py` hace la comparación que pide el protocolo: no paramétrica y **emparejada por
+semilla**. El emparejamiento no es un detalle de estilo; la semilla fija el escenario y los guiones
+de los dos atacantes, así que la misma semilla en dos condiciones es la misma pelea con distinto
+defensor. Comparar sin emparejar tira esa información y mete la varianza entre escenarios, que es
+grande, dentro del error.
+
+La prueba es una permutación exacta de signos: con n semillas hay 2^n asignaciones de signo
+posibles, se recorren todas y el p es la fracción cuya media absoluta iguala o supera la observada.
+De ahí sale un límite que conviene ver antes de gastar tokens y no después:
+
+| semillas | p mínimo alcanzable |
+| --- | --- |
+| 5 | 0,0625 |
+| 6 | 0,03125 |
+| 8 | 0,0078 |
+
+Con 5 semillas —las que dice `PLAN.md`— **ninguna comparación puede dar p < 0,05**, ni con el
+patrón de datos más favorable posible, porque el p mínimo es 2/2^n. Más episodios por semilla no
+arreglan nada: el n de la prueba es el número de semillas, no el de episodios. Hay una prueba que
+fija esto (`test_con_cinco_semillas_ninguna_comparacion_puede_ser_significativa`) y `tabla()` avisa
+en la salida cuando el p mínimo de la rejilla ya está por encima de 0,05, así nadie lee un
+«no significativo» como evidencia de que no hay efecto.
+
+`Comparacion.concluyente` exige las dos cosas: `p < 0,05` **y** `p_minima < 0,05`. El signo se lee
+con `MENOS_ES_MEJOR`, porque en unas métricas mejorar es bajar (turnos hasta detectar, hosts
+comprometidos, falsos positivos) y en otras subir.
+
+Aplicada a los datos que ya existen, la fase 2 tiene su primer resultado defendible: con 20
+semillas emparejadas, el defensor LLM detecta al sigiloso en el turno 10,2 contra 17,6 del defensor
+por reglas (p = 0,035), paga esa detección con falsos positivos (7,6 contra 0; p < 0,0001) y **no**
+mejora de forma concluyente los hosts comprometidos (1,65 contra 2,05; p = 0,50).
+
+### El modo retenido: memorizar la trayectoria o aprender a defender
+
+Dentro de una semilla el escenario no cambia nunca, así que «C mejora» podría ser «C memorizó esta
+red». La separación es `--retenidas`: corre episodios en semillas nuevas leyendo la memoria ya
+entrenada en otras, y **no escribe nada** —ni episodios en la base, ni reflexiones, ni contadores de
+utilidad—. Sale en `runs/<nombre>_retenidas/`, aparte, así no se mezcla con el entrenamiento.
+
+El permiso de leer entre semillas es explícito y por llamada: `candidatas()` y `resumenes()` ganaron
+un argumento `tambien_semillas` que hay que nombrar cada vez, y el `Recuperador` solo lo usa si se
+construyó con `semillas_fuente`. La regla «la memoria nunca cruza semillas» sigue siendo el valor
+por defecto en todos los caminos del código; cruzarla es un modo que se pide a mano y que queda
+escrito en la cabecera del JSONL. El modo se niega a evaluar una semilla que ya está entrenada, y se
+niega también si la memoria está vacía en esa condición.
 
 ## 9. Riesgos de diseño
 

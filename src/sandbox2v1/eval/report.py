@@ -352,7 +352,9 @@ def comparacion_defensores(resumenes: Sequence[dict]) -> str:
         ("victorias", "defensor gana", "{:.0%}", True, None),
         ("hosts_comprometidos", "hosts comprometidos", "{:.1f}", False, None),
         ("falsos_positivos", "falsos positivos", "{:.1f}", False, None),
-        ("turno_deteccion", "turno de la 1a deteccion", "{:.1f}", False, None),
+        # La metrica principal del protocolo: el sigiloso, censurado en el tope de turnos.
+        # `turno_deteccion` entero es un dict por atacante, asi que no vale como panel.
+        ("principal", "1a deteccion del sigiloso", "{:.1f}", False, None),
     ]
     # La etiqueta es el nombre del experimento, no la condicion: base_reglas y
     # A_sin_memoria son los dos "sin_memoria" y se confundirian.

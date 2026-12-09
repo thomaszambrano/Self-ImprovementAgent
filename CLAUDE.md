@@ -32,6 +32,9 @@ Sandbox académico y defensivo: 2 atacantes guionizados (sigiloso y ruidoso) con
 - Línea base sin LLM: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode --config configs/experiments/base_reglas.yaml` (listo, fase 2; no gasta API)
 - Ver un episodio turno a turno: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay runs/base_reglas/ep_0007.jsonl` (listo, fase 2; `--ver` en el runner lo genera y lo abre al acabar la corrida)
 - Condiciones B y C: `... --config configs/experiments/B_memoria_cruda.yaml` y `C_reflexion.yaml` (listo, fase 3; `--episodios N` manda sobre `episodios_por_secuencia` del YAML). C ya se corrió de verdad una vez: 10 episodios en la semilla 3, en `runs/C_reflexion/`, 453.000 tokens y 560 s. **B nunca se ha corrido.** Una secuencia de 10 episodios cuesta ~450.000 tokens, así que pide confirmación antes de lanzar cualquiera
+- Repetir una corrida: correr sobre semillas que ya tienen episodios **falla a propósito**; `--rehacer` borra sus JSONL y su memoria antes de correr (listo, fase 4)
+- Comparar condiciones sin gastar API: `... --tabla --comparar base_reglas --prueba` (listo, fase 4). `--prueba` hace la permutación de signos emparejada por semilla de `eval/stats.py`; `--desde N` descarta los primeros N episodios de cada secuencia. **Con 5 semillas el p mínimo posible es 0,0625**, así que la rejilla de `PLAN.md` no puede dar un resultado significativo: hacen falta 6 o más (más episodios no sirven, el n son las semillas)
+- Generalización: `... --config .../C_reflexion.yaml --retenidas 101 --retenidas 102` (listo, fase 4) evalúa la memoria entrenada en semillas nuevas sin escribir nada; sale en `runs/<nombre>_retenidas/`. Es el único camino en que la memoria cruza semillas y hay que pedirlo a mano
 
 ## Cómo trabajar
 - Explica en español las decisiones de diseño. Pide confirmación antes de cambios grandes (estructura, esquemas, métricas, dependencias).

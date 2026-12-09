@@ -138,9 +138,14 @@ class Recuperador:
         modelo_rerank: str | None = None,
         embeber: Callable[..., list[list[float]]] = embed,
         reordenar: Callable[..., list[tuple[int, float]]] = rerank,
+        semillas_fuente: Sequence[int] = (),
     ) -> None:
         self.condicion = condicion
         self.semilla = semilla
+        # Semillas cuya memoria se lee **ademas** de la propia. Vacio en el experimento;
+        # con contenido solo en la evaluacion de semillas retenidas, donde la semilla
+        # propia no tiene memoria porque este episodio no escribe ninguna.
+        self.semillas_fuente = tuple(s for s in semillas_fuente if s != semilla)
         self.memoria = memoria
         self.episodio_id = episodio_id
         self.k_prompt = k_prompt
@@ -176,8 +181,10 @@ class Recuperador:
     def _filas(self) -> list[Any]:
         assert self.memoria is not None
         if que_guarda(self.condicion) == "resumen":
-            return list(self.memoria.resumenes(self.condicion, self.semilla))
-        return list(self.memoria.candidatas(self.condicion, self.semilla))
+            return list(self.memoria.resumenes(
+                self.condicion, self.semilla, tambien_semillas=self.semillas_fuente))
+        return list(self.memoria.candidatas(
+            self.condicion, self.semilla, tambien_semillas=self.semillas_fuente))
 
     def _componer(self, filas: Sequence[Any]) -> str:
         if not filas:

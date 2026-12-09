@@ -40,6 +40,9 @@ PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --seed 3 --episodios 10                                     # una secuencia con reflexión
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay \
     runs/base_reglas/ep_0007.jsonl                              # ver un episodio turno a turno
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/A_sin_memoria.yaml \
+    --tabla --comparar base_reglas --prueba                     # comparar sin correr nada
 ```
 
 En B y C la memoria se acumula **dentro** de cada semilla: una semilla es una secuencia de
@@ -50,6 +53,43 @@ que recuperó. Una secuencia de 10 episodios de C son unos 450.000 tokens.
 Una corrida de 20 semillas dura horas y va en serie. Lánzala con `caffeinate -i`: si el Mac
 se suspende, el proceso se para sin dar error y el hueco en `runs/` parece un fallo del
 endpoint (ver `docs/bitacora.md`).
+
+Correr un experimento que ya tiene episodios de esas semillas **falla**, para que la memoria
+vieja no se cuele en la corrida nueva. Si de verdad quieres repetirla, `--rehacer` borra los
+JSONL y la memoria de esas semillas, y solo de ésas.
+
+### Comparar condiciones
+
+`--tabla` rehace la tabla desde los JSONL que ya están en `runs/`, sin correr nada ni gastar
+API, y `--comparar <otro>` pone otro experimento en la misma tabla. Con `--prueba` añade la
+comparación estadística del protocolo: una permutación exacta de signos **emparejada por
+semilla**, porque la semilla fija el escenario y los guiones de los dos atacantes, así que la
+misma semilla en dos condiciones es la misma pelea con distinto defensor.
+
+El número de semillas pone un techo que conviene ver antes de gastar tokens: con n semillas el
+p mínimo posible es 2/2^n, o sea **0,0625 con 5 semillas**, que ya está por encima de 0,05.
+Con 5 semillas ninguna comparación puede ser significativa, ni con los datos más favorables, y
+más episodios por semilla no lo arreglan (el n de la prueba son las semillas). Hacen falta 6
+como mínimo; con 8 el techo baja a 0,0078. La tabla avisa cuando la rejilla no alcanza.
+
+`--desde N` descarta los primeros N episodios de cada secuencia, porque en B y C el episodio 0
+corre con la memoria vacía y no es comparable con el resto.
+
+### ¿Aprendió a defender o memorizó la red?
+
+Dentro de una semilla el escenario y los atacantes no cambian en los 10 episodios, así que una
+mejora de C puede ser memoria de esa trayectoria concreta. `--retenidas` separa las dos cosas:
+corre episodios en semillas nuevas leyendo la memoria ya entrenada en otras, y **no escribe
+nada** (ni episodios, ni reflexiones, ni contadores de utilidad). Sale aparte, en
+`runs/<nombre>_retenidas/`.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/C_reflexion.yaml --retenidas 101 --retenidas 102
+```
+
+Es el único camino del código en que la memoria cruza semillas, hay que pedirlo a mano y queda
+anotado en la cabecera del JSONL. Se niega a evaluar una semilla que ya esté entrenada.
 
 ### Ver un episodio
 
@@ -108,7 +148,7 @@ funciona sin él, puedes omitirlo.
 | 1 | Entorno simulado: motor, red, telemetría, atacantes | **terminada** (7-dic-2026): calibrado en 54 %, eje de agresividad medido, informe gráfico, 45 pruebas pasan |
 | 2 | Línea base: defensor LLM sin memoria y métricas | **terminada** (8-dic-2026): reglas 60% contra LLM 90% sobre 20 semillas, 0 errores de formato, 91 pruebas pasan |
 | 3 | Bucle de reflexión y memoria (A/B/C) | **terminada** (9-dic-2026): 10 episodios de C en la semilla 3, 10 reflexiones válidas al primer intento, 6 lecciones tras deduplicar, 208 pruebas pasan |
-| 4 | Evaluación: 3 condiciones × 5 semillas × 15 episodios | pendiente |
+| 4 | Evaluación: 3 condiciones × semillas × episodios | **instrumentada, sin correr** (9-dic-2026): métrica principal censurada según el protocolo, desviación entre semillas, prueba emparejada, modo retenido, `--rehacer`; 247 pruebas pasan. La rejilla de 5 semillas de `PLAN.md` está en revisión: no alcanza p < 0,05 |
 | 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |
 
 ## Configuración

@@ -472,3 +472,84 @@ sobrevivir. El arreglo es comparar episodios con episodios —episodios distinto
 contra episodios en que recibió crédito— y no eventos contra episodios. Es un cambio en la
 contabilidad de utilidad, así que queda anotado para decidirlo antes de la fase 4; archivar no borra
 nada, de modo que la corrida sigue siendo analizable tal como está.
+
+## Semana 3 · 9 de diciembre de 2026 · Cinco defectos encontrados en revisión, y la métrica principal que el código no estaba calculando
+
+Una revisión del repositorio encontró cinco defectos. Los cinco eran reales. Uno es más
+grave de lo que parecía, porque el código llevaba desde la fase 2 calculando algo distinto
+de lo que `docs/protocolo.md` tiene preregistrado desde la fase 0.
+
+**La métrica principal no se estaba midiendo.** El protocolo dice, en su §4: la métrica
+principal son los turnos hasta la primera detección correcta del atacante **sigiloso**, y
+«si nunca ocurre, se registra 40 (censurado) y se reporta aparte el porcentaje de censura».
+`resumen()` hacía otras dos cosas: promediaba los dos atacantes juntos, y descartaba los
+episodios sin detección en vez de censurarlos. Las dos sesgan en la misma dirección: un
+defensor que detecta al sigiloso dos veces de diez, pero rápido, salía con mejor media que
+uno que lo detecta siempre. Con los datos que ya hay el sesgo era moderado (5 % de censura
+en A, 15 % en el defensor por reglas), pero era un sesgo a favor de fallar. Ahora la tabla
+tiene una columna por atacante, el sigiloso censurado en el tope de turnos, y su porcentaje
+de censura al lado, porque sin ese porcentaje la media no se puede leer.
+
+De paso corrige algo que yo mismo había escrito mal en las notas de la fase 2 y repetí al
+cerrar la fase 3: que la métrica con la que mediríamos era `falsos_positivos`, porque es la
+que tiene más rango. Tener más rango no la convierte en la métrica de la hipótesis, y
+elegirla después de ver los datos es exactamente lo que un preregistro existe para impedir.
+La principal sigue siendo la que está escrita, con su vía de escape también escrita: si el
+sigiloso resultara indetectable en todas las condiciones, pasaría a ser hosts
+comprometidos. Los datos dicen que no es el caso.
+
+**La desviación estaba calculada sobre episodios dependientes.** En secuencias de 10
+episodios, `resumen()` mezclaba los episodios como si fueran observaciones independientes,
+pero la memoria se acumula dentro de cada semilla y eso los correlaciona. La desviación que
+salía medía variación interna de una secuencia, no variabilidad entre corridas. Ahora
+`compr` y `falsos+` se reportan con la desviación **entre semillas**, y la tabla lo dice.
+El efecto se ve de inmediato en la única secuencia que existe: C en la semilla 3 pasó de
+«falsos+ 14,2±9,8» a «14,2±0,0». El cero es la lectura honesta: con una sola semilla no hay
+información sobre variabilidad, y el ±9,8 anterior parecía precisión donde no había ninguna.
+
+**Repetir una corrida contaminaba la siguiente.** La SQLite vive en
+`runs/<nombre>/memoria.sqlite` y persiste entre corridas. Volver a correr la misma
+condición y semilla sobrescribía los JSONL y dejaba que el episodio 0 de la segunda vuelta
+—que por diseño debe empezar con la memoria vacía— recuperara lecciones de la primera. Nada
+fallaba; la comparación simplemente dejaba de medir lo que decía medir. Yo mismo había
+corrido `rm -rf runs/C_reflexion` a mano antes de la corrida real, que es la prueba de que
+el problema existía y de que dependía de que alguien se acordara. Ahora correr encima de un
+experimento con episodios **falla** con un mensaje que dice qué semillas están sucias, y
+`--rehacer` borra JSONL y filas de memoria de esas semillas antes de empezar, diciendo en
+voz alta cuántas filas cayó.
+
+**El JSONL guardaba el modelo pedido, no el devuelto.** `RespuestaChat` ya capturaba el
+identificador que contesta el endpoint, pero se perdía antes de llegar al archivo. Si un
+alias se resuelve a una variante concreta, la corrida no era reproducible pidiendo lo que
+la cabecera decía. Ahora cada línea `llm` lleva `modelo_devuelto` y la cabecera lleva el
+conjunto de modelos que realmente contestaron.
+
+**La contabilidad de utilidad sigue mal, y sigue sin tocarse.** `veces_recuperada` cuenta
+eventos (tres por episodio) y `veces_util` cuenta episodios, así que el techo de utilidad
+es 1/3 contra un umbral de archivo de 0,30, y además `minimo_recuperada=5` se alcanza en
+dos episodios en vez de en cinco exposiciones. Está documentado en `docs/diseno.md` y en la
+entrada anterior. No se arregla aquí porque cambiarlo contradice los números literales del
+paso 8 de `PLAN.md`, y eso se decide antes, no durante.
+
+**Lo que se construyó, además de arreglar.** `eval/stats.py`: comparación emparejada por
+semilla con permutación de signos exacta, sin dependencias nuevas. Emparejar es lo que hace
+valioso el diseño, porque la variabilidad entre semillas es enorme y al restar se cancela.
+Trae un número que había que conocer antes de gastar tokens: con n semillas la p bilateral
+más pequeña que la prueba puede dar es 2/2^n, así que **con 5 semillas el mínimo es 0,0625 y
+ninguna cantidad de episodios baja de 0,05**. El techo lo pone el número de semillas, no el
+de episodios. Hacen falta 6 para poder cruzar el umbral y 7 u 8 para tener margen. La rejilla
+de 5 semillas que propone `PLAN.md` no es solo de poco poder: es incapaz por construcción.
+
+Y `correr_retenidas`: el paso 2 de la fase 4, evaluar la memoria entrenada en semillas que
+nunca la generaron. Es la única respuesta al riesgo de que C esté memorizando una
+trayectoria, porque dentro de una semilla los 10 episodios corren el mismo escenario. No
+escribe nada —ni reflexión, ni ficha, ni crédito, ni archivado—, lee de las semillas de
+entrenamiento (la única vez que la memoria cruza semillas, explícita y registrada en la
+cabecera del JSONL) y escribe en `runs/<nombre>_retenidas/` para que estos episodios no se
+promedien nunca con los de entrenamiento.
+
+**El primer resultado de la fase 2 que se puede afirmar.** Con la métrica correcta y la
+prueba emparejada sobre 20 semillas, el defensor LLM detecta al atacante sigiloso en 10,2
+turnos contra 17,6 del defensor por reglas (p = 0,035), no se distingue en hosts
+comprometidos (1,65 contra 2,05; p = 0,50) y paga esa detección con falsos positivos
+(7,55 contra 0; p < 0,0001). Eso es defensible. Lo de la fase 3 sigue sin serlo: una semilla.

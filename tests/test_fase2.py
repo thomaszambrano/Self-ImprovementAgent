@@ -440,15 +440,63 @@ def test_la_comparacion_avisa_si_las_condiciones_tienen_distinto_n(tmp_path):
     assert "distinto numero de semillas" in svg
 
 
-def test_la_comparacion_tolera_una_condicion_sin_detecciones(tmp_path):
-    """`turno_deteccion` viene None si nadie detecto nada: se dibuja 'sin dato'."""
+def test_la_comparacion_tolera_un_panel_sin_dato(tmp_path):
+    """Si un panel llega None se dibuja 'sin dato' en vez de una barra inventada.
+
+    Desde que la deteccion se censura en el tope de turnos, `resumen()` ya no devuelve
+    None ahi: un episodio sin deteccion vale 40 y se reporta como censurado. El panel
+    None sigue siendo posible para metricas opcionales, y esta prueba lo cubre.
+    """
     from sandbox2v1.eval.report import comparacion_defensores
 
     cfg = ConfigExperimento.cargar("configs/experiments/base_reglas.yaml")
     r = resumen(correr_experimento(cfg, semillas=[0], raiz=tmp_path, verboso=False))
-    r["turno_deteccion"] = None
+    r["principal"] = None
     r["etiqueta"] = "sin_detecciones"
     assert "sin dato" in comparacion_defensores([r])
+
+
+def test_una_deteccion_que_nunca_ocurre_se_censura_en_el_tope(tmp_path):
+    """docs/protocolo.md: si nunca se detecta se registra 40 y se reporta la censura."""
+    from sandbox2v1.eval.metrics import MetricasEpisodio
+
+    def fila(semilla, sigiloso):
+        return MetricasEpisodio(
+            semilla=semilla, turnos=40, exfiltracion=False, defensor_gana=False,
+            hosts_comprometidos=3, falsos_positivos=1,
+            turno_deteccion={"sigiloso": sigiloso, "ruidoso": 5},
+        )
+
+    r = resumen([fila(0, 4), fila(1, None)])
+    # Antes esta media era 4.0, porque el episodio sin deteccion desaparecia.
+    assert r["turno_deteccion"]["sigiloso"]["media"] == 22.0
+    assert r["turno_deteccion"]["sigiloso"]["censura"] == 0.5
+    assert r["turno_deteccion"]["sigiloso"]["tope"] == 40
+    assert r["turno_deteccion"]["ruidoso"]["censura"] == 0.0
+    assert r["principal"]["atacante"] == "sigiloso"
+    assert r["principal"]["media"] == 22.0
+
+
+def test_la_desviacion_de_la_tabla_es_entre_semillas(tmp_path):
+    """Dos semillas de 2 episodios: la desviacion sale de las medias por semilla."""
+    from sandbox2v1.eval.metrics import MetricasEpisodio, tabla as tabla_txt
+
+    def fila(semilla, indice, fp):
+        return MetricasEpisodio(
+            semilla=semilla, indice_en_secuencia=indice, turnos=10, exfiltracion=False,
+            defensor_gana=True, hosts_comprometidos=0, falsos_positivos=fp,
+            turno_deteccion={"sigiloso": 3, "ruidoso": 2},
+        )
+
+    # Semilla 0: 0 y 20 (media 10). Semilla 1: 10 y 10 (media 10). Entre semillas: 0.
+    filas = [fila(0, 0, 0), fila(0, 1, 20), fila(1, 0, 10), fila(1, 1, 10)]
+    r = resumen(filas)
+    assert r["n"] == 4 and r["n_semillas"] == 2 and r["episodios_por_semilla"] == 2.0
+    assert r["falsos_positivos"]["desv"] > 5.0, "entre episodios hay dispersion"
+    assert r["entre_semillas"]["falsos_positivos"] == {"media": 10.0, "desv": 0.0}
+    texto = tabla_txt([r])
+    assert "10.0+-0.0" in texto
+    assert "no son independientes" in texto
 
 
 def test_la_tabla_se_rehace_desde_el_disco_sin_correr_nada(tmp_path, capsys):

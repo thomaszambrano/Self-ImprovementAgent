@@ -184,19 +184,65 @@ class Memoria:
             )
         )
 
-    def resumenes(self, condicion: str, semilla: int) -> list[FilaResumen]:
-        """Lo que recupera la condicion B: resumenes crudos, sin reflexion."""
+    def resumenes(
+        self, condicion: str, semilla: int, *, tambien_semillas: Sequence[int] = ()
+    ) -> list[FilaResumen]:
+        """Lo que recupera la condicion B: resumenes crudos, sin reflexion.
+
+        `tambien_semillas` es la misma puerta de solo lectura que en `candidatas`, para
+        que B y C se puedan evaluar en semillas retenidas con la misma regla.
+        """
+        semillas = [semilla, *tambien_semillas]
+        huecos = ",".join("?" * len(semillas))
         filas = self.con.execute(
-            """SELECT id, indice_en_secuencia, resumen, embedding_resumen FROM episodios
-               WHERE condicion=? AND semilla=? AND resumen<>'' AND embedding_resumen IS NOT NULL
+            f"""SELECT id, indice_en_secuencia, resumen, embedding_resumen FROM episodios
+               WHERE condicion=? AND semilla IN ({huecos})
+                 AND resumen<>'' AND embedding_resumen IS NOT NULL
                ORDER BY indice_en_secuencia""",
-            (condicion, semilla),
+            (condicion, *semillas),
         )
         return [
             FilaResumen(f["id"], f["indice_en_secuencia"], f["resumen"],
                         desempaquetar(f["embedding_resumen"]))
             for f in filas
         ]
+
+    def olvidar(self, condicion: str, semilla: int) -> dict[str, int]:
+        """Borra todo lo de una secuencia: episodios, reflexiones y recuperaciones.
+
+        Existe para que repetir una corrida parta de cero de verdad. Sin esto, correr dos
+        veces la misma condicion y semilla deja que los episodios nuevos recuperen
+        lecciones de la corrida anterior, y la comparacion queda contaminada sin que nada
+        falle. Devuelve cuantas filas cayo en cada tabla, para poder decirlo en voz alta.
+        """
+        episodios = [f["id"] for f in self.con.execute(
+            "SELECT id FROM episodios WHERE condicion=? AND semilla=?", (condicion, semilla))]
+        borradas = {"recuperaciones": 0, "reflexiones": 0, "episodios": 0}
+        if episodios:
+            huecos = ",".join("?" * len(episodios))
+            cur = self.con.execute(
+                f"DELETE FROM recuperaciones WHERE episodio_id IN ({huecos})", episodios)
+            borradas["recuperaciones"] = cur.rowcount
+        cur = self.con.execute(
+            "DELETE FROM reflexiones WHERE condicion=? AND semilla=?", (condicion, semilla))
+        borradas["reflexiones"] = cur.rowcount
+        cur = self.con.execute(
+            "DELETE FROM episodios WHERE condicion=? AND semilla=?", (condicion, semilla))
+        borradas["episodios"] = cur.rowcount
+        self.con.commit()
+        return borradas
+
+    def semillas(self, condicion: str) -> list[int]:
+        """Las semillas que ya tienen episodios guardados en esa condicion.
+
+        Es la lista de semillas de entrenamiento de una corrida: la evaluacion en
+        semillas retenidas la usa como origen de la memoria que va a leer.
+        """
+        filas = self.con.execute(
+            "SELECT DISTINCT semilla FROM episodios WHERE condicion=? ORDER BY semilla",
+            (condicion,),
+        )
+        return [f["semilla"] for f in filas]
 
     def media_movil(self, condicion: str, semilla: int, campo: str, n: int = 5) -> float | None:
         """Media de los ultimos `n` episodios de la secuencia, para dar o quitar credito.
@@ -262,13 +308,28 @@ class Memoria:
         return rid, False
 
     def candidatas(
-        self, condicion: str, semilla: int, *, incluir_archivadas: bool = False
+        self,
+        condicion: str,
+        semilla: int,
+        *,
+        incluir_archivadas: bool = False,
+        tambien_semillas: Sequence[int] = (),
     ) -> list[FilaReflexion]:
-        """Todas las reflexiones vivas de **esa** secuencia. La unica puerta de lectura."""
-        sql = "SELECT * FROM reflexiones WHERE condicion=? AND semilla=?"
+        """Todas las reflexiones vivas de **esa** secuencia. La unica puerta de lectura.
+
+        `tambien_semillas` abre esa puerta a otras secuencias, y existe por un solo
+        motivo: la evaluacion en semillas retenidas del paso 2 de la fase 4, que mide si
+        lo aprendido se transfiere a un escenario que la memoria nunca vio. Es de solo
+        lectura y hay que pedirla por nombre en cada llamada; el camino normal sigue
+        viendo una sola semilla, que es lo que exige CLAUDE.md para el experimento.
+        """
+        semillas = [semilla, *tambien_semillas]
+        huecos = ",".join("?" * len(semillas))
+        sql = f"SELECT * FROM reflexiones WHERE condicion=? AND semilla IN ({huecos})"
         if not incluir_archivadas:
             sql += " AND archivada=0"
-        return [_a_fila(f) for f in self.con.execute(sql + " ORDER BY creado", (condicion, semilla))]
+        filas = self.con.execute(sql + " ORDER BY creado", (condicion, *semillas))
+        return [_a_fila(f) for f in filas]
 
     def mas_parecidas(
         self, condicion: str, semilla: int, consulta: Sequence[float], k: int

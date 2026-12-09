@@ -114,6 +114,10 @@ class TurnoLLM(BaseModel):
     razon: str = ""
     intentos: int = 1
     error: str | None = None
+    # El identificador que **devolvio** el endpoint, que no siempre es el que se pidio:
+    # un alias puede resolverse a una variante concreta. CLAUDE.md exige guardar el
+    # modelo exacto, y el exacto es este. Vacio si la respuesta no lo trajo.
+    modelo_devuelto: str = ""
     tokens_entrada: int = 0
     tokens_salida: int = 0
     desde_cache: bool = False
@@ -207,6 +211,7 @@ class DefensorLLM:
         entrada = salida = 0
         latencia = 0.0
         cache = True
+        devuelto = ""
         # Un reintento y despues no_hacer_nada, como decide PLAN.md. Que el fallback sea
         # pasar turno y no una accion util es deliberado: un defensor que no sabe
         # responder no deberia parecer mejor de lo que es.
@@ -217,6 +222,7 @@ class DefensorLLM:
                 salida += r.tokens_salida
                 latencia += r.latencia_s
                 cache = cache and r.desde_cache
+                devuelto = r.modelo or devuelto
                 accion = RespuestaDefensor.model_validate(extraer_json(r.texto)).a_accion()
             except (ErrorDeFormato, ValidationError) as e:
                 ultimo_error = str(e)[:300]
@@ -225,9 +231,11 @@ class DefensorLLM:
                     f"{ultimo_error}. Responde SOLO el objeto JSON pedido."
                 )
                 continue
-            self._anotar(obs, accion, intento, None, entrada, salida, cache, latencia)
+            self._anotar(obs, accion, intento, None, entrada, salida, cache, latencia,
+                         devuelto)
             return accion
-        self._anotar(obs, NO_HACER_NADA, 2, ultimo_error, entrada, salida, cache, latencia)
+        self._anotar(obs, NO_HACER_NADA, 2, ultimo_error, entrada, salida, cache, latencia,
+                     devuelto)
         return NO_HACER_NADA
 
     def _anotar(
@@ -240,6 +248,7 @@ class DefensorLLM:
         salida: int,
         cache: bool,
         latencia: float,
+        modelo_devuelto: str = "",
     ) -> None:
         self.turnos.append(
             TurnoLLM(
@@ -252,6 +261,7 @@ class DefensorLLM:
                 tokens_salida=salida,
                 desde_cache=cache,
                 latencia_s=round(latencia, 3),
+                modelo_devuelto=modelo_devuelto,
             )
         )
         detalle = accion.objetivo or ""

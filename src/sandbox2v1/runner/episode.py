@@ -29,7 +29,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Sequence
 
 import yaml
 from pydantic import BaseModel, Field
@@ -282,8 +282,16 @@ def correr_episodio(
         "agresividad": cfg.agresividad,
         "defensor": cfg.defensor.model_dump(),
         "modelo": _modelo_de(cfg.defensor),
+        # Lo que pidio la configuracion esta arriba; esto es lo que contesto el endpoint.
+        # Si no coinciden, la corrida no es reproducible pidiendo el de arriba.
+        "modelos_devueltos": sorted(
+            {t["modelo_devuelto"] for t in turnos_llm if t.get("modelo_devuelto")}
+        ),
         "memoria": bool(bloque_inicial),
         "caracteres_memoria": len(bloque_inicial),
+        # Vacio en el experimento. Con contenido solo en la evaluacion de semillas
+        # retenidas, y entonces es el dato que hace auditable de donde salio la memoria.
+        "semillas_fuente": list(getattr(recuperador, "semillas_fuente", ()) or ()),
         "commit": _commit(),
         "creado": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "segundos": round(segundos, 2),
@@ -504,6 +512,138 @@ def correr_secuencia(
     return filas
 
 
+def episodios_ya_en_disco(nombre: str, semilla: int, raiz: Path | None = None) -> list[Path]:
+    """Los JSONL que ya existen para esa semilla, con o sin indice de secuencia."""
+    directorio = (raiz or DIR_RUNS) / nombre
+    if not directorio.exists():
+        return []
+    return sorted(directorio.glob(f"ep_{semilla:04d}.jsonl")) + sorted(
+        directorio.glob(f"ep_{semilla:04d}_*.jsonl")
+    )
+
+
+def limpiar_secuencia(
+    cfg: ConfigExperimento, semilla: int, raiz: Path | None = None, *, verboso: bool = True
+) -> None:
+    """Borra lo de una semilla antes de volver a correrla: JSONL y filas de memoria.
+
+    Repetir una corrida sin esto es la contaminacion mas silenciosa que tiene el diseno:
+    la SQLite vive en `runs/<nombre>/memoria.sqlite` y persiste entre corridas, asi que
+    los episodios de la segunda vuelta recuperan lecciones de la primera y el episodio 0,
+    que deberia empezar con la memoria vacia, ya no lo hace. Nada falla; la comparacion
+    simplemente deja de medir lo que dice medir.
+
+    Solo se llama cuando quien corre lo pide por su nombre (`--rehacer`), y dice en voz
+    alta que borro.
+    """
+    archivos = episodios_ya_en_disco(cfg.nombre, semilla, raiz)
+    for a in archivos:
+        a.unlink()
+    borradas = {}
+    sqlite = (raiz or DIR_RUNS) / cfg.nombre / "memoria.sqlite"
+    if usa_memoria(cfg.condicion) and sqlite.exists():
+        with Memoria(sqlite) as mem:
+            borradas = mem.olvidar(cfg.condicion, semilla)
+    if verboso and (archivos or any(borradas.values())):
+        detalle = ", ".join(f"{v} {k}" for k, v in borradas.items() if v)
+        print(f"  semilla {semilla:3d}  rehacer: {len(archivos)} JSONL borrados"
+              + (f" y en memoria {detalle}" if detalle else ""), flush=True)
+
+
+def _exigir_limpio(
+    cfg: ConfigExperimento, semillas: Sequence[int], raiz: Path | None, *, rehacer: bool,
+    verboso: bool = True,
+) -> None:
+    """Se niega a correr encima de una corrida anterior, salvo que se pida rehacerla."""
+    if rehacer:
+        for s in semillas:
+            limpiar_secuencia(cfg, s, raiz, verboso=verboso)
+        return
+    sucias = [s for s in semillas if episodios_ya_en_disco(cfg.nombre, s, raiz)]
+    if sucias:
+        raise FileExistsError(
+            f"{cfg.nombre} ya tiene episodios de las semillas {sucias}. Correr encima "
+            "sobrescribe los JSONL y deja que la memoria de la corrida anterior se cuele "
+            "en la nueva. Pasa --rehacer para borrarlos antes, o usa otro nombre."
+        )
+
+
+def correr_retenidas(
+    cfg: ConfigExperimento,
+    semillas: Sequence[int],
+    *,
+    memoria_de: str | None = None,
+    raiz: Path | None = None,
+    verboso: bool = True,
+    limite_s: int = LIMITE_EPISODIO_S,
+    embeber: Callable[..., list[list[float]]] = embed,
+    reordenar: Callable[..., list[tuple[int, float]]] = rerank,
+    rehacer: bool = False,
+) -> list[MetricasEpisodio]:
+    """Evalua la memoria ya entrenada en semillas que nunca la generaron (fase 4, paso 2).
+
+    Esta es la prueba de generalizacion, y es la unica respuesta al riesgo de que C este
+    memorizando una trayectoria en vez de aprendiendo a defender: dentro de una semilla
+    los 10 episodios corren el mismo escenario con los mismos guiones, asi que mejorar
+    ahi se explica igual de bien por memorizacion. Aqui el escenario es nuevo.
+
+    Tres reglas, y las tres importan:
+
+    - **No escribe nada.** No hay `al_terminar`, asi que no se reflexiona, no se guarda
+      ficha, no se reparte credito y no se archiva. La memoria entrenada queda intacta y
+      el orden de las semillas de prueba no cambia el resultado.
+    - **Lee de las semillas de entrenamiento**, que es la unica vez que la memoria cruza
+      semillas. Es explicito, es de solo lectura y queda registrado en el JSONL.
+    - **Escribe en otro directorio**, `<nombre>_retenidas`, para que estos episodios no
+      se promedien nunca con los de entrenamiento: son otra poblacion.
+
+    En la condicion A no hay memoria que evaluar, asi que estos episodios son los mismos
+    que los de entrenamiento y sirven de referencia: es el punto de comparacion contra el
+    que se mide si B o C transfieren algo.
+    """
+    origen = memoria_de or cfg.nombre
+    destino = cfg.model_copy(update={"nombre": f"{cfg.nombre}_retenidas"})
+    _exigir_limpio(destino, list(semillas), raiz, rehacer=rehacer, verboso=verboso)
+    usa = usa_memoria(cfg.condicion)
+    mem = Memoria.de_experimento(origen, raiz) if usa else None
+    filas: list[MetricasEpisodio] = []
+
+    with (mem if mem is not None else nullcontext()):
+        fuente = mem.semillas(cfg.condicion) if mem is not None else []
+        if usa and not fuente:
+            raise ValueError(
+                f"la memoria de {origen!r} no tiene episodios de {cfg.condicion!r}: "
+                "corre primero el entrenamiento"
+            )
+        solapan = sorted(set(fuente) & set(semillas))
+        if solapan:
+            raise ValueError(
+                f"las semillas {solapan} ya estan en la memoria de {origen!r}: "
+                "una semilla retenida tiene que ser nueva o la prueba no mide nada"
+            )
+        if verboso and usa:
+            print(f"memoria de {origen} · semillas de entrenamiento {fuente}", flush=True)
+        for semilla in semillas:
+            rec = (
+                Recuperador(mem, cfg.condicion, semilla, semillas_fuente=fuente,
+                            embeber=embeber, reordenar=reordenar)
+                if mem is not None else None
+            )
+            try:
+                m = correr_episodio(
+                    destino, semilla, raiz=raiz, recuperador=rec, limite_s=limite_s,
+                )
+            except Exception as e:  # noqa: BLE001
+                if verboso:
+                    print(f"  semilla {semilla:3d}  FALLO: {type(e).__name__}: {e}"[:200],
+                          flush=True)
+                continue
+            filas.append(m)
+            if verboso:
+                _imprimir(m, con_indice=False)
+    return filas
+
+
 def correr_experimento(
     cfg: ConfigExperimento,
     *,
@@ -512,6 +652,7 @@ def correr_experimento(
     episodios: int | None = None,
     verboso: bool = True,
     limite_s: int = LIMITE_EPISODIO_S,
+    rehacer: bool = False,
 ) -> list[MetricasEpisodio]:
     """Corre las semillas en orden y en serie, cada una con su propia secuencia.
 
@@ -519,6 +660,9 @@ def correr_experimento(
     paralelo (ver el encabezado del modulo), asi que aqui no hay concurrencia ni la habra.
     """
     lista = list(semillas) if semillas is not None else list(cfg.semillas)
+    # Antes de la primera llamada: o esta limpio, o se limpia porque lo pidieron. Nunca
+    # a medias, para que un fallo aqui no deje media corrida vieja y media nueva.
+    _exigir_limpio(cfg, lista, raiz, rehacer=rehacer, verboso=verboso)
     filas: list[MetricasEpisodio] = []
     for s in lista:
         try:
@@ -571,6 +715,21 @@ def main(argv: list[str] | None = None) -> None:
                    help="otro experimento a poner en la misma tabla; repetible")
     p.add_argument("--ver", action="store_true",
                    help="al acabar, genera el visor HTML de cada episodio y abre el primero")
+    p.add_argument("--retenidas", type=int, action="append", default=None,
+                   help="evalua la memoria ya entrenada en esta semilla nueva, sin "
+                        "escribir nada; repetible. Sale en runs/<nombre>_retenidas/")
+    p.add_argument("--memoria-de", default=None, dest="memoria_de",
+                   help="experimento del que leer la memoria entrenada (con --retenidas)")
+    p.add_argument("--prueba", action="store_true",
+                   help="con --tabla y --comparar: prueba de permutacion de signos "
+                        "emparejada por semilla entre las condiciones")
+    p.add_argument("--desde", type=int, default=0,
+                   help="con --prueba: descarta los primeros N episodios de cada "
+                        "secuencia (en C el episodio 0 corre con la memoria vacia)")
+    p.add_argument("--rehacer", action="store_true",
+                   help="BORRA los JSONL y la memoria de esas semillas antes de correr. "
+                        "Sin esto, correr sobre un experimento que ya tiene episodios "
+                        "falla, para que la memoria vieja no se cuele en la corrida nueva")
     args = p.parse_args(argv)
 
     cfg = ConfigExperimento.cargar(args.config)
@@ -597,7 +756,41 @@ def main(argv: list[str] | None = None) -> None:
                   f" · modelo {r['modelo'] or '(sin LLM)'}"
                   f" · prompt {r['version_prompt'] or '--'}"
                   f" · agresividad {r['agresividad']}")
+        if args.prueba and len(resumenes) > 1:
+            from ..eval.stats import comparar, tabla as tabla_prueba
+
+            por_condicion = {
+                nombre: cargar_metricas(nombre, raiz)
+                for nombre in [cfg.nombre] + list(args.comparar or [])
+            }
+            por_condicion = {k: v for k, v in por_condicion.items() if v}
+            print()
+            # La principal del protocolo va primera a proposito: las otras dos son
+            # secundarias y se leen como contexto, no como resultado.
+            for metrica in ("deteccion_sigiloso_censurada", "falsos_positivos",
+                            "hosts_comprometidos"):
+                print(tabla_prueba(comparar(por_condicion, metrica, desde=args.desde)))
+                print()
+        elif args.prueba:
+            print("\nla prueba necesita al menos dos condiciones: usa --comparar")
         return
+    if args.retenidas:
+        print(f"{cfg.nombre}_retenidas · {cfg.condicion} · "
+              f"{_modelo_de(cfg.defensor)} · semillas retenidas {args.retenidas} · "
+              "no escribe memoria", flush=True)
+        t0 = time.time()
+        filas = correr_retenidas(
+            cfg, args.retenidas, memoria_de=args.memoria_de, raiz=raiz,
+            limite_s=args.limite, rehacer=args.rehacer,
+        )
+        if not filas:
+            raise SystemExit("ningun episodio retenido salio completo")
+        print(f"\n{tabla([resumen(filas)])}\n\n{time.time() - t0:.1f} s · "
+              f"{(raiz or DIR_RUNS) / (cfg.nombre + '_retenidas')}")
+        if len(filas) < len(args.retenidas):
+            print(f"ATENCION: salieron {len(filas)} de {len(args.retenidas)} episodios")
+        return
+
     n = args.episodios if args.episodios is not None else max(1, cfg.episodios_por_secuencia)
     print(f"{cfg.nombre} · {cfg.condicion} · defensor {cfg.defensor.tipo} "
           f"{_modelo_de(cfg.defensor)} · agresividad {cfg.agresividad} · "
@@ -607,6 +800,7 @@ def main(argv: list[str] | None = None) -> None:
     t0 = time.time()
     filas = correr_experimento(
         cfg, semillas=semillas, raiz=raiz, episodios=n, limite_s=args.limite,
+        rehacer=args.rehacer,
     )
     esperados = len(semillas) * n
     r = resumen(filas)
