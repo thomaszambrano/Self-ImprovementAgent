@@ -37,7 +37,7 @@ PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --config configs/experiments/A_sin_memoria.yaml             # defensor LLM sin memoria
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --config configs/experiments/C_reflexion.yaml \
-    --seed 7 --episodios 10                                     # una secuencia con reflexión
+    --seed 3 --episodios 10                                     # una secuencia con reflexión
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay \
     runs/base_reglas/ep_0007.jsonl                              # ver un episodio turno a turno
 ```
@@ -107,7 +107,7 @@ funciona sin él, puedes omitirlo.
 | 0 | Esqueleto, cliente LLM con caché, protocolo | **terminada** (7-dic-2026): prueba de humo en verde, 11 pruebas pasan |
 | 1 | Entorno simulado: motor, red, telemetría, atacantes | **terminada** (7-dic-2026): calibrado en 54 %, eje de agresividad medido, informe gráfico, 45 pruebas pasan |
 | 2 | Línea base: defensor LLM sin memoria y métricas | **terminada** (8-dic-2026): reglas 60% contra LLM 90% sobre 20 semillas, 0 errores de formato, 91 pruebas pasan |
-| 3 | Bucle de reflexión y memoria (A/B/C) | en curso: código completo y probado en seco (208 pruebas); falta la corrida real de 10 episodios de C |
+| 3 | Bucle de reflexión y memoria (A/B/C) | **terminada** (9-dic-2026): 10 episodios de C en la semilla 3, 10 reflexiones válidas al primer intento, 6 lecciones tras deduplicar, 208 pruebas pasan |
 | 4 | Evaluación: 3 condiciones × 5 semillas × 15 episodios | pendiente |
 | 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |
 

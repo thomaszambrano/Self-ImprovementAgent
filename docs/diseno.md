@@ -602,6 +602,15 @@ repetidamente con episodios peores que la media, nunca como resultado del experi
 cuenta como útil, porque exigir mejora estricta castigaría a las lecciones de una secuencia que ya
 está en su suelo.
 
+La primera corrida real de C dejó ver que esta contabilidad está mal escalada, y queda pendiente de
+arreglo antes de la fase 4. `veces_recuperada` sube una vez por evento de recuperación, hasta tres
+por episodio; `veces_util` sube como máximo una vez por episodio. El techo de `utilidad` es
+entonces 1/3 y el umbral de archivo es 0,30, así que una lección necesita crédito en casi todos los
+episodios en que aparece solo para no ser archivada: en la semilla 3 acabaron archivadas las seis.
+La comparación correcta es episodios contra episodios, es decir episodios distintos en que la
+lección se recuperó frente a episodios en que recibió crédito. Archivar no borra, así que la corrida
+sigue siendo analizable.
+
 ### Guardar y buscar no son el mismo papel
 
 Lo que se guarda se embebe como `passage` y la consulta como `query`. El endpoint de NVIDIA

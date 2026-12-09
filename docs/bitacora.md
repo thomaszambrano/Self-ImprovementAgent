@@ -425,3 +425,50 @@ de diseño.
 por episodio) más las reflexiones. Antes de eso hay dos decisiones de rejilla: A se queda en 1
 episodio por semilla y el control de la fase 4 tendrá que correrse con otro nombre, porque mezclar
 `ep_0000.jsonl` con `ep_0000_00.jsonl` en la misma tabla sería mezclar dos rejillas distintas.
+
+## Semana 3 · 9 de diciembre de 2026 · La primera corrida real de C: el bucle cierra, el crédito no
+
+Diez episodios de la condición C en la semilla 3, en serie, 560 segundos, 432.827 tokens de entrada
+y 20.146 de salida. Es la primera vez que el bucle corre de verdad contra el endpoint.
+
+| ep | turnos | compr | falsos+ | det (sig/ruid) | lecciones en el bloque | reflexión |
+|----|--------|-------|---------|----------------|------------------------|-----------|
+| 0 | 21 | 5 | 12 | 2/8 | 0 | nueva |
+| 1 | 40 | 1 | 29 | 20/4 | 1 | nueva |
+| 2 | 40 | 1 | 32 | 13/4 | 2 | nueva |
+| 3 | 12 | 0 | 6 | 11/4 | 2 | nueva |
+| 4 | 14 | 0 | 7 | 13/4 | 2 | nueva |
+| 5 | 21 | 0 | 12 | 14/5 | 3 | nueva |
+| 6 | 18 | 0 | 5 | 14/5 | 3 | fusionada |
+| 7 | 18 | 0 | 5 | 14/5 | 3 | fusionada |
+| 8 | 34 | 0 | 20 | 5/8 | 3 | fusionada |
+| 9 | 28 | 0 | 14 | 2/4 | 2 | fusionada |
+
+**El criterio de la fase se cumple en los tres puntos.** Diez reflexiones válidas, todas al primer
+intento, cada una citando un tipo de alerta real y un host real (1.585 a 2.173 tokens de entrada,
+155 a 176 de salida por reflexión). Cada episodio deja en el JSONL sus tres eventos de recuperación
+—turno 0 por evidencia, turnos 3 y 10 por similitud más rerank— y las 70 filas correspondientes en
+la tabla `recuperaciones`. La prueba de que A no abre la memoria sigue pasando, con dobles que
+explotan si alguien los llama: 208 pruebas en verde.
+
+**La deduplicación funciona.** Seis lecciones distintas de diez reflexiones: a partir del episodio 6
+el defensor repite lo que ya había aprendido y la fusión lo detecta en vez de acumular copias. El
+bloque se queda en tres lecciones y 880 caracteres, no crece sin control.
+
+**Los comprometidos caen, los falsos positivos no.** `hosts_comprometidos` va 5, 1, 1 y luego cero
+en los últimos siete episodios. Pero `falsos_positivos` oscila hacia arriba: 12, 29, 32, 6, 7, 12,
+5, 5, 20, 14. Y es un conteo absoluto, confundido con la longitud del episodio: por turno queda
+0,57 0,73 0,80 0,50 0,50 0,57 0,28 0,28 0,59 0,50, que es casi plano. La lectura honesta es que el
+defensor con memoria aísla más y más pronto; eso le salva los hosts y le cuesta precisión. Con una
+sola semilla y sin el B correspondiente, no hay nada que afirmar: esto es evidencia de que el bucle
+funciona, no de que la reflexión sirva.
+
+**El crédito está mal medido, y la corrida lo dejó ver.** Al final de la secuencia las seis lecciones
+están archivadas, con utilidades de 0,00 a 0,29. No es que todas fueran malas: `veces_recuperada`
+sube una vez por cada evento de recuperación (hasta tres por episodio) y `veces_util` sube como
+máximo una vez por episodio, así que el techo de `utilidad` es 1/3 ≈ 0,33 y el umbral de archivo es
+0,30. Una lección tendría que acertar en nueve de cada diez episodios en que aparece solo para
+sobrevivir. El arreglo es comparar episodios con episodios —episodios distintos en que se recuperó
+contra episodios en que recibió crédito— y no eventos contra episodios. Es un cambio en la
+contabilidad de utilidad, así que queda anotado para decidirlo antes de la fase 4; archivar no borra
+nada, de modo que la corrida sigue siendo analizable tal como está.
