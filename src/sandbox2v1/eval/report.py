@@ -5,10 +5,10 @@ Por que SVG a mano y no matplotlib: anadir una dependencia de graficos pide conf
 en el repositorio y se puede versionar y diferenciar como el resto.
 
 Regla que este modulo no rompe: **no dibuja nada que no venga de un episodio corrido**.
-Cada funcion recibe datos reales (`ResultadoEpisodio` o el JSON de una sonda) y
-`curva_aprendizaje` levanta una excepcion si la condicion no tiene episodios, en vez de
-dibujar una curva plausible. Mientras no exista el defensor LLM (fase 2) y la memoria
-(fase 3), la comparacion A/B/C no se puede graficar, y eso es correcto.
+Cada funcion recibe datos reales (`ResultadoEpisodio`, las filas de `MetricasEpisodio` de
+`runs/` o el JSON de una sonda) y `curva_aprendizaje` levanta una excepcion si la condicion
+no tiene episodios, en vez de dibujar una curva plausible. Una condicion con un episodio
+por semilla no entra en la curva: su eje seria un punto.
 
 Uso:  PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.report
 """
@@ -22,6 +22,8 @@ from typing import Iterable, Sequence
 
 from ..env.engine import ResultadoEpisodio
 from ..env.network import Escenario
+from .metrics import MetricasEpisodio
+from .stats import pendiente_de_aprendizaje, por_indice, tabla_pendientes
 
 COLORES = {
     "sigiloso": "#5b57c7",
@@ -266,15 +268,19 @@ def mapa_red(resultado: ResultadoEpisodio, escenario: Escenario) -> str:
 
 
 def curva_aprendizaje(
-    por_condicion: dict[str, Sequence[ResultadoEpisodio]],
-    metrica: str = "hosts_comprometidos",
+    por_condicion: dict[str, Sequence[MetricasEpisodio]],
+    metrica: str = "deteccion_sigiloso_censurada",
 ) -> str:
-    """Metrica principal contra el numero de episodio, una linea por condicion.
+    """La metrica contra el indice del episodio, una linea por condicion.
 
     Esta es la figura de la hipotesis: si la reflexion sirve, la linea de C baja mas
-    rapido que las de A y B. Levanta ValueError si alguna condicion viene vacia: sin
-    episodios corridos no hay curva que dibujar, y una curva inventada no es un
-    resultado (CLAUDE.md).
+    rapido que las de A y B. Cada punto es la media **entre semillas** en ese indice, con
+    una banda de una desviacion entre semillas; la dispersion dentro de una semilla no se
+    dibuja porque sus episodios no son independientes (la memoria se acumula de uno al
+    siguiente).
+
+    Levanta ValueError si alguna condicion viene vacia: sin episodios corridos no hay
+    curva que dibujar, y una curva inventada no es un resultado (CLAUDE.md).
     """
     vacias = [c for c, eps in por_condicion.items() if not eps]
     if not por_condicion or vacias:
@@ -283,14 +289,15 @@ def curva_aprendizaje(
             + ": corre la secuencia antes de graficar (fases 3 y 4)"
         )
 
-    series = {c: [float(getattr(e, metrica)) for e in eps] for c, eps in por_condicion.items()}
-    n = max(len(v) for v in series.values())
-    techo = max(max(v) for v in series.values()) or 1.0
+    series = {c: por_indice(filas, metrica) for c, filas in por_condicion.items()}
+    n = max(max(pts) for pts in series.values()) + 1
+    techo = max(med + dsv for pts in series.values() for med, dsv, _ in pts.values()) or 1.0
+    una_semilla = {c for c, pts in series.items() if max(k for _, _, k in pts.values()) < 2}
 
     ancho, alto, m = 680, 318, {"i": 44, "d": 20, "s": 12, "b": 70}
     px, py = ancho - m["i"] - m["d"], alto - m["s"] - m["b"]
     x = lambda i: m["i"] + (px * i / max(1, n - 1))  # noqa: E731
-    y = lambda v: m["s"] + py * (1 - v / techo)  # noqa: E731
+    y = lambda v: m["s"] + py * (1 - min(v, techo) / techo)  # noqa: E731
 
     p = []
     for k in range(5):
@@ -300,13 +307,22 @@ def curva_aprendizaje(
     for i in range(n):
         p.append(_texto(x(i), alto - m["b"] + 18, i + 1, tam=10, color=GRIS, anclaje="middle"))
     p.append(_texto(ancho / 2, alto - m["b"] + 38, "episodio de la secuencia", tam=11, color=GRIS, anclaje="middle"))
-    for c, vals in series.items():
+    for c, pts in series.items():
+        idx = sorted(pts)
+        # La banda primero, para que las lineas queden encima y se puedan seguir.
+        if any(pts[i][1] for i in idx):
+            arriba = " ".join(f"{x(i):.1f},{y(pts[i][0] + pts[i][1]):.1f}" for i in idx)
+            abajo = " ".join(f"{x(i):.1f},{y(max(0.0, pts[i][0] - pts[i][1])):.1f}" for i in reversed(idx))
+            p.append(f'<polygon fill="{_color(c)}" fill-opacity="0.11" points="{arriba} {abajo}"/>')
         p.append(
             '<polyline fill="none" stroke-width="2.5" stroke-linejoin="round" '
-            f'stroke="{_color(c)}" points="{" ".join(f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(vals))}"/>'
+            f'stroke="{_color(c)}" points="{" ".join(f"{x(i):.1f},{y(pts[i][0]):.1f}" for i in idx)}"/>'
         )
     p.append(_leyenda(series, m["i"], alto - 4))
-    return _marco(ancho, alto + 6, "".join(p), f"Aprendizaje: {metrica} por episodio", "menos es mejor")
+    pie = "media entre semillas, banda de una desviacion entre semillas"
+    if una_semilla:
+        pie += f" · {', '.join(sorted(una_semilla))}: una sola semilla, sin banda"
+    return _marco(ancho, alto + 6, "".join(p), f"Aprendizaje: {metrica} por episodio", pie)
 
 
 # --- la pagina ----------------------------------------------------------------------
@@ -447,7 +463,7 @@ def informe(
     datos_agresividad: dict,
     episodio: ResultadoEpisodio,
     escenario: Escenario,
-    aprendizaje: dict[str, Sequence[ResultadoEpisodio]] | None = None,
+    aprendizaje: dict[str, Sequence[MetricasEpisodio]] | None = None,
     lineas_base: Sequence[dict] | None = None,
 ) -> str:
     """Arma la pagina entera a partir de datos corridos."""
@@ -499,16 +515,41 @@ def informe(
             )
         )
     if aprendizaje:
-        bloques.append(_seccion(curva_aprendizaje(aprendizaje)))
+        bloques.append(
+            _seccion(
+                curva_aprendizaje(aprendizaje),
+                "La metrica principal esta preregistrada en <code>docs/protocolo.md</code>: "
+                "turnos hasta la primera deteccion correcta del atacante sigiloso, censurada "
+                "en 40 cuando no ocurre. Si la reflexion sirve, la linea de C baja a lo largo "
+                "de la secuencia y las de A y B no. El eje son episodios de una misma semilla, "
+                "asi que solo A y B comparten que su episodio 5 no sabe nada del 4.",
+            )
+        )
+        tabla_q = tabla_pendientes(
+            [
+                pendiente_de_aprendizaje(filas, "deteccion_sigiloso_censurada", condicion=c)
+                for c, filas in aprendizaje.items()
+                if len({m.indice_en_secuencia for m in filas}) > 1
+            ]
+        )
+        if tabla_q != "sin pendientes":
+            bloques.append(
+                _seccion(
+                    f"<pre>{_esc(tabla_q)}</pre>",
+                    "La pendiente que pide el protocolo: una recta por semilla y la media de "
+                    "esas pendientes, no una recta sobre todos los episodios juntos. La p sale "
+                    "de la permutacion de signos sobre esas pendientes.",
+                )
+            )
     else:
         bloques.append(
             _pendiente(
                 "Curva de aprendizaje A contra B contra C",
-                "Todavia no hay nada que dibujar: la comparacion necesita el defensor LLM "
-                "(fase 2) y el bucle de reflexion y memoria (fase 3). El codigo de la figura "
-                "ya existe en <code>curva_aprendizaje()</code> y levanta una excepcion si una "
-                "condicion viene vacia, para que ninguna version de este informe muestre una "
-                "curva que no salio de episodios corridos.",
+                "Todavia no hay secuencias corridas en <code>runs/</code> para mas de una "
+                "condicion. La figura y la pendiente ya existen "
+                "(<code>curva_aprendizaje()</code> y <code>stats.pendiente_de_aprendizaje()</code>) "
+                "y levantan una excepcion si una condicion viene vacia, para que ninguna version "
+                "de este informe muestre una curva que no salio de episodios corridos.",
             )
         )
     return pagina(
@@ -551,11 +592,24 @@ def main() -> None:
         r["etiqueta"] = nombre
         lineas_base.append(r)
 
+    # Curva de aprendizaje: las condiciones que tengan secuencias de verdad en runs/.
+    # Una condicion con un episodio por semilla no tiene curva (el eje seria un punto) y
+    # se queda fuera; con menos de dos condiciones la seccion sale marcada como pendiente.
+    aprendizaje = {}
+    for nombre in ("A_sin_memoria", "B_memoria_cruda", "C_reflexion"):
+        filas = cargar_metricas(nombre)
+        if len({m.indice_en_secuencia for m in filas}) > 1:
+            aprendizaje[nombre] = filas
+
     salida = RAIZ / "runs" / "informe.html"
-    salida.write_text(informe(datos, episodio, esc, lineas_base=lineas_base), encoding="utf-8")
+    salida.write_text(
+        informe(datos, episodio, esc, aprendizaje=aprendizaje or None, lineas_base=lineas_base),
+        encoding="utf-8",
+    )
     cuales = ", ".join(r["etiqueta"] for r in lineas_base) or "ninguna"
+    curvas = ", ".join(aprendizaje) or "ninguna"
     print(f"{salida.relative_to(RAIZ)} · desde {ruta.relative_to(RAIZ)}, 1 episodio "
-          f"(semilla 7) y lineas base: {cuales}")
+          f"(semilla 7), lineas base: {cuales} · curva: {curvas}")
 
 
 if __name__ == "__main__":

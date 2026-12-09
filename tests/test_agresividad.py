@@ -25,6 +25,7 @@ from sandbox2v1.agents.scripted_attackers import (
 from sandbox2v1.env.engine import Motor
 from sandbox2v1.env.network import cargar_escenario
 from sandbox2v1.eval import report
+from sandbox2v1.eval.metrics import medir
 
 SEMILLAS = range(40)
 
@@ -112,13 +113,29 @@ def test_un_nivel_inexistente_se_rechaza():
 
 def test_la_curva_de_aprendizaje_se_niega_a_dibujar_sin_episodios(escenario):
     esc, atacantes = preparar(escenario, 0, agresividad=1)
-    uno = Motor(esc, 0, atacantes, DefensorPorReglas(esc)).correr()
+    resultado = Motor(esc, 0, atacantes, DefensorPorReglas(esc)).correr()
+    uno = medir(resultado)
     with pytest.raises(ValueError, match="sin episodios"):
         report.curva_aprendizaje({})
     with pytest.raises(ValueError, match="B_memoria_cruda"):
         report.curva_aprendizaje({"A_sin_memoria": [uno], "B_memoria_cruda": []})
     # Con datos reales si dibuja.
-    assert "<svg" in report.curva_aprendizaje({"C_reflexion": [uno, uno]})
+    dos = uno.model_copy(update={"indice_en_secuencia": 1})
+    assert "<svg" in report.curva_aprendizaje({"C_reflexion": [uno, dos]})
+
+
+def test_la_curva_avisa_cuando_una_condicion_tiene_una_sola_semilla(escenario):
+    esc, atacantes = preparar(escenario, 0, agresividad=1)
+    resultado = Motor(esc, 0, atacantes, DefensorPorReglas(esc)).correr()
+    una = [
+        medir(resultado).model_copy(update={"indice_en_secuencia": i})
+        for i in (0, 1)
+    ]
+    svg = report.curva_aprendizaje({"C_reflexion": una})
+    assert "una sola semilla" in svg
+    # Con dos semillas la banda si tiene sentido y el aviso desaparece.
+    dos = una + [m.model_copy(update={"semilla": 1}) for m in una]
+    assert "una sola semilla" not in report.curva_aprendizaje({"C_reflexion": dos})
 
 
 def test_el_informe_sale_de_un_episodio_corrido(escenario):
@@ -142,7 +159,7 @@ def test_el_informe_sale_de_un_episodio_corrido(escenario):
     for host in episodio.hosts_comprometidos_ids:
         assert host in html
     # Mientras no existan las fases 2 y 3, la seccion A/B/C se declara pendiente.
-    assert "Todavia no hay nada que dibujar" in html
+    assert "Todavia no hay secuencias corridas" in html
 
 
 def test_el_informe_tolera_un_episodio_sin_detecciones(escenario):

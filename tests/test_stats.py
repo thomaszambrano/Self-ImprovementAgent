@@ -142,3 +142,60 @@ def test_la_tabla_dice_cuantos_episodios_se_descartaron():
     texto = stats.tabla(stats.comparar({"A": a, "C": c}, desde=1))
     assert "Episodios 0 a 0 descartados" in texto
     assert "ATENCION" not in texto
+
+
+# --- la curva y la pendiente --------------------------------------------------------
+
+
+def test_por_indice_promedia_entre_semillas_no_dentro_de_una():
+    # Dos semillas, dos episodios cada una. El punto del episodio 0 es la media de las
+    # dos semillas (10 y 20), y su desviacion es la de esas dos y nada mas.
+    filas = [fila(1, 0, 10), fila(1, 1, 2), fila(2, 0, 20), fila(2, 1, 4)]
+    puntos = stats.por_indice(filas, "falsos_positivos")
+    assert puntos[0][0] == 15.0 and puntos[1][0] == 3.0
+    assert puntos[0][2] == 2 and puntos[1][2] == 2
+    assert puntos[0][1] > puntos[1][1]  # el episodio 0 dispersa mas
+
+
+def test_una_sola_semilla_no_tiene_desviacion_y_lo_dice_en_la_cuenta():
+    puntos = stats.por_indice([fila(1, 0, 10), fila(1, 1, 4)], "falsos_positivos")
+    assert puntos[0] == (10.0, 0.0, 1)
+
+
+def test_la_pendiente_es_por_semilla_y_no_una_recta_sobre_todo_el_monton():
+    # Dos semillas que bajan 2 por episodio, pero en niveles muy distintos. Una sola
+    # recta sobre los seis puntos juntos mezclaria el nivel con la tendencia; la media
+    # de las dos pendientes es exactamente -2.
+    filas = [fila(1, i, 30 - 2 * i) for i in range(3)]
+    filas += [fila(2, i, 100 - 2 * i) for i in range(3)]
+    q = stats.pendiente_de_aprendizaje(filas, "falsos_positivos", condicion="C")
+    assert q.pendiente == pytest.approx(-2.0)
+    assert q.n == 2 and q.episodios == 3 and q.condicion == "C"
+
+
+def test_la_pendiente_que_baja_cuenta_como_aprender_solo_si_la_rejilla_alcanza():
+    # Seis semillas, todas bajando: p = 2/64 = 0,03125, por debajo de 0,05.
+    seis = [fila(s, i, 50 - 3 * i) for s in range(6) for i in range(4)]
+    q = stats.pendiente_de_aprendizaje(seis, "falsos_positivos")
+    assert q.pendiente == pytest.approx(-3.0) and q.p == pytest.approx(2 / 64)
+    assert q.aprende
+    # Las mismas pendientes con cinco semillas no pueden ser significativas.
+    cinco = [f for f in seis if f.semilla < 5]
+    assert not stats.pendiente_de_aprendizaje(cinco, "falsos_positivos").aprende
+
+
+def test_subir_no_es_aprender_en_una_metrica_donde_menos_es_mejor():
+    peor = [fila(s, i, 10 + 3 * i) for s in range(6) for i in range(4)]
+    q = stats.pendiente_de_aprendizaje(peor, "falsos_positivos")
+    assert q.pendiente > 0 and q.p < 0.05 and not q.aprende
+
+
+def test_sin_secuencia_no_hay_pendiente_que_medir():
+    with pytest.raises(ValueError, match="mas de un episodio"):
+        stats.pendiente_de_aprendizaje([fila(1, 0, 5), fila(2, 0, 7)], "falsos_positivos")
+
+
+def test_con_una_semilla_la_pendiente_se_dibuja_pero_no_se_prueba():
+    q = stats.pendiente_de_aprendizaje([fila(1, i, 10 - i) for i in range(5)], "falsos_positivos")
+    assert q.n == 1 and q.p == 1.0 and not q.aprende
+    assert "no se prueba" in stats.tabla_pendientes([q])

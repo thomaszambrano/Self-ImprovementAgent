@@ -553,3 +553,17 @@ prueba emparejada sobre 20 semillas, el defensor LLM detecta al atacante sigilos
 turnos contra 17,6 del defensor por reglas (p = 0,035), no se distingue en hosts
 comprometidos (1,65 contra 2,05; p = 0,50) y paga esa detección con falsos positivos
 (7,55 contra 0; p < 0,0001). Eso es defensible. Lo de la fase 3 sigue sin serlo: una semilla.
+
+**La curva que llevaba cuatro semanas sin recibir datos.** `curva_aprendizaje()` se escribió en la
+fase 1 y nunca se conectó: el informe la declaraba pendiente y la figura esperaba episodios sueltos.
+Ahora lee las filas de `runs/`, dibuja la media entre semillas por índice de episodio con una banda
+de una desviación entre semillas, y avisa en el pie cuando una condición trae una sola semilla, en
+vez de pintar una banda de cero que parecería precisión. Con eso el paso 3 de la fase 4 queda hecho,
+junto con la pendiente de aprendizaje que pide el protocolo: una recta por semilla y la media de
+esas pendientes, no una recta sobre todos los episodios juntos, porque las semillas difieren entre
+sí mucho más que un episodio del siguiente dentro de una.
+
+En la única secuencia de C que existe las tres pendientes apuntan hacia abajo: detección del
+sigiloso −0,55 turnos por episodio, falsos positivos −1,08, hosts comprometidos −0,35. Las tres con
+p = 1,00, porque con una semilla no hay signos que permutar. La dirección es la que esperaba la
+hipótesis y la evidencia es ninguna; las dos cosas a la vez, y la segunda es la que manda.

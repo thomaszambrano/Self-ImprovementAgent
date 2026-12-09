@@ -201,3 +201,113 @@ def tabla(comparaciones: Sequence[Comparacion]) -> str:
     if comparaciones[0].desde:
         lineas.append(f"Episodios 0 a {comparaciones[0].desde - 1} descartados de cada secuencia.")
     return "\n".join(lineas)
+
+
+# --- la curva: la metrica contra el indice del episodio -----------------------------
+
+
+def por_indice(
+    filas: Iterable[MetricasEpisodio], metrica: str
+) -> dict[int, tuple[float, float, int]]:
+    """Por posicion dentro de la secuencia: media entre semillas, desviacion y cuantas.
+
+    Es el eje de la curva de aprendizaje. La desviacion es **entre semillas** en ese
+    mismo indice, que es la unica que dice algo: dentro de una semilla los episodios no
+    son independientes porque la memoria se acumula de uno al siguiente.
+
+    Devuelve tambien el numero de semillas de cada punto, porque una curva donde el
+    ultimo punto tiene una sola semilla detras y el primero ocho no se lee igual.
+    """
+    cubos: dict[int, list[float]] = {}
+    for m in filas:
+        cubos.setdefault(m.indice_en_secuencia, []).append(float(getattr(m, metrica)))
+    return {
+        i: (statistics.fmean(v), statistics.stdev(v) if len(v) > 1 else 0.0, len(v))
+        for i, v in sorted(cubos.items())
+    }
+
+
+def _pendiente_ols(pares: Sequence[tuple[float, float]]) -> float:
+    """Pendiente de la recta de minimos cuadrados. 0.0 si x no varia."""
+    xs = [x for x, _ in pares]
+    ys = [y for _, y in pares]
+    mx, my = statistics.fmean(xs), statistics.fmean(ys)
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx == 0:
+        return 0.0
+    return sum((x - mx) * (y - my) for (x, y) in pares) / sxx
+
+
+@dataclass(frozen=True)
+class Pendiente:
+    """Cuanto cambia la metrica por episodio dentro de una secuencia."""
+
+    metrica: str
+    condicion: str
+    n: int  # semillas
+    episodios: int  # episodios del indice mas largo
+    pendiente: float  # unidades de la metrica por episodio, promediada entre semillas
+    p: float
+    p_minima: float
+
+    @property
+    def aprende(self) -> bool:
+        """True si la pendiente va en la direccion buena y la prueba lo respalda."""
+        if self.p >= 0.05 or self.p_minima >= 0.05:
+            return False
+        baja = self.pendiente < 0
+        return baja if self.metrica in MENOS_ES_MEJOR else not baja
+
+
+def pendiente_de_aprendizaje(
+    filas: Iterable[MetricasEpisodio], metrica: str, *, condicion: str = ""
+) -> Pendiente:
+    """La pendiente que pide docs/protocolo.md: la metrica contra el indice del episodio.
+
+    Una recta por semilla y la media de esas pendientes, no una recta sobre todos los
+    episodios juntos. La diferencia no es cosmetica: ajustar una sola recta al monton
+    mezcla el nivel de cada semilla con su tendencia, y las semillas difieren mucho mas
+    entre si que un episodio del siguiente dentro de una.
+
+    La p sale de la misma permutacion de signos, ahora sobre las pendientes: bajo la nula
+    de que no se aprende nada, el signo de la pendiente de cada semilla es intercambiable.
+    """
+    por_semilla: dict[int, list[tuple[float, float]]] = {}
+    for m in filas:
+        por_semilla.setdefault(m.semilla, []).append(
+            (float(m.indice_en_secuencia), float(getattr(m, metrica)))
+        )
+    utiles = {s: p for s, p in sorted(por_semilla.items()) if len({x for x, _ in p}) > 1}
+    if not utiles:
+        raise ValueError(
+            f"ninguna semilla de {condicion or 'la condicion'} tiene mas de un episodio: "
+            "sin secuencia no hay pendiente que medir"
+        )
+    pendientes = [_pendiente_ols(p) for p in utiles.values()]
+    return Pendiente(
+        metrica=metrica,
+        condicion=condicion,
+        n=len(pendientes),
+        episodios=max(len(p) for p in utiles.values()),
+        pendiente=statistics.fmean(pendientes),
+        p=permutacion_signos(pendientes) if len(pendientes) > 1 else 1.0,
+        p_minima=p_minima_alcanzable(len(pendientes)),
+    )
+
+
+def tabla_pendientes(pendientes: Sequence[Pendiente]) -> str:
+    """Las pendientes en texto plano, con la misma advertencia de rejilla."""
+    if not pendientes:
+        return "sin pendientes"
+    cab = f"{'condicion':<24} {'metrica':<30} {'sem':>3} {'eps':>3} {'por episodio':>12} {'p':>7}"
+    lineas = [cab, "-" * len(cab)]
+    for q in pendientes:
+        lineas.append(
+            f"{q.condicion:<24} {q.metrica:<30} {q.n:>3} {q.episodios:>3} "
+            f"{q.pendiente:>12.3f} {q.p:>7.4f}{'*' if q.aprende else ' '}"
+        )
+    if any(q.n < 2 for q in pendientes):
+        lineas.append(
+            "Con una sola semilla la pendiente se dibuja pero no se prueba: p queda en 1."
+        )
+    return "\n".join(lineas)

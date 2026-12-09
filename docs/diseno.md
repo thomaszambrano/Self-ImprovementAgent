@@ -749,6 +749,26 @@ por defecto en todos los caminos del código; cruzarla es un modo que se pide a 
 escrito en la cabecera del JSONL. El modo se niega a evaluar una semilla que ya está entrenada, y se
 niega también si la memoria está vacía en esa condición.
 
+### La curva y la pendiente, que es el paso 3 de la fase 4
+
+`curva_aprendizaje()` existía desde la fase 1 y no recibía nada: tomaba episodios sueltos y el
+informe la declaraba pendiente. Ahora lee las filas de métricas de `runs/` y dibuja, por índice de
+episodio, la media **entre semillas** con una banda de una desviación entre semillas. La dispersión
+dentro de una semilla no se dibuja, por lo mismo que no entra en la tabla: sus episodios no son
+independientes. Cuando una condición tiene una sola semilla, la figura lo dice en el pie en vez de
+pintar una banda de cero y dejar que parezca precisión.
+
+La pendiente que pide `docs/protocolo.md` es una recta por semilla y la media de esas pendientes, no
+una recta sobre todos los episodios juntos. La diferencia importa: las semillas difieren entre sí
+mucho más que un episodio del siguiente dentro de una, así que una sola recta sobre el montón mezcla
+el nivel de cada semilla con su tendencia. La p sale de la misma permutación de signos, ahora sobre
+las pendientes.
+
+En la única secuencia de C que existe las tres pendientes van hacia abajo —detección del sigiloso
+−0,55 turnos por episodio, falsos positivos −1,08, hosts comprometidos −0,35— y las tres salen con
+p = 1,00, porque con una semilla no hay signos que permutar. Es la forma correcta de leer esa
+corrida: la dirección es la esperada y la evidencia es ninguna.
+
 ## 9. Riesgos de diseño
 
 | Riesgo | Por qué importa | Mitigación |
