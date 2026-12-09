@@ -40,9 +40,9 @@ agents/           scripted_attackers, llm_defender  ← llm_client (NVIDIA, cach
   ↓
 memory/           schema, store (SQLite+vectores), reflect, retrieve
   ↓
-runner/           episode (un episodio), experiment (condiciones × semillas)
+runner/           episode (un episodio, una secuencia, un experimento)
   ↓
-eval/             metrics, report        →  runs/*.jsonl
+eval/             metrics, replay, report  →  runs/*.jsonl
 ```
 
 Cada fase de `PLAN.md` toca una capa. Es a propósito: permite terminar una fase y probarla sin que
@@ -60,16 +60,20 @@ la siguiente exista todavía.
 | `agents/base.py` | protocolo `Agente.actuar(observacion) -> accion` | **listo (fase 1)** |
 | `agents/scripted_attackers.py` | una política guiada por perfil: sigiloso y ruidoso | **listo (fase 1)** |
 | `agents/baseline_defenders.py` | pasivo, aísla-todo y por reglas: las varas de la calibración | **listo (fase 1)** |
-| `agents/llm_defender.py` | prompt, llamada, validación Pydantic, reintento | por construir (fase 2) |
+| `agents/llm_defender.py` | prompt, llamada, validación Pydantic, reintento | **listo (fase 2)** |
 | `agents/llm_client.py` | `chat`, `embed`, `rerank` con caché, límite y reintentos | **listo (fase 0)** |
-| `memory/schema.py` | modelos Pydantic de `Episodio` y `Reflexion` | por construir (fase 3) |
-| `memory/store.py` | SQLite con el vector de cada reflexión | por construir (fase 3) |
-| `memory/reflect.py` | prompt de reflexión y su validación | por construir (fase 3) |
-| `memory/retrieve.py` | embed, recupera 20, reordena, devuelve 3 | por construir (fase 3) |
-| `runner/episode.py` | un episodio completo, escribe el JSONL | por construir (fase 2) |
-| `runner/experiment.py` | condiciones × semillas, en secuencia | por construir (fase 4) |
-| `eval/metrics.py` | las métricas del protocolo | por construir (fase 2) |
-| `eval/report.py` | tablas, curvas y la prueba estadística | por construir (fase 4) |
+| `memory/schema.py` | el JSON de la reflexión, su validación y el mapa condición → qué guarda | **listo (fase 3)** |
+| `memory/store.py` | SQLite con el vector de cada reflexión, crédito y archivo | **listo (fase 3)** |
+| `memory/reflect.py` | el informe de cierre, la llamada con un reintento y el descarte | **listo (fase 3)** |
+| `memory/retrieve.py` | bloque inicial sin llamadas, recupera 20, reordena, devuelve 3 | **listo (fase 3)** |
+| `runner/episode.py` | un episodio, una secuencia y un experimento; escribe el JSONL | **listo (fases 2 y 3)** |
+| `eval/metrics.py` | las métricas del protocolo | **listo (fase 2)** |
+| `eval/replay.py` | el visor HTML de un episodio, turno a turno | **listo (fase 2)** |
+| `eval/report.py` | el informe gráfico; las curvas y la prueba estadística son de la fase 4 | **listo (fase 1)**, ampliable |
+
+`runner/experiment.py` no existe y no va a existir: `correr_secuencia` y `correr_experimento` viven
+en `runner/episode.py`, porque un experimento es un bucle sobre episodios y separarlos obligaba a
+pasar el mismo estado de un lado al otro.
 
 ## 4. Determinismo
 
@@ -458,8 +462,8 @@ resultado— y ahí el defensor por reglas gana 60 %, dentro de la banda de cali
 ## 8.e El almacén de memoria (fase 3, paso 1)
 
 `memory/schema.py` y `memory/store.py` son la mitad de la fase 3 que no gasta API: las tablas, la
-validación y la contabilidad. La reflexión (`reflect.py`) y la recuperación (`retrieve.py`) vienen
-después, porque ésas sí llaman al modelo.
+validación y la contabilidad. La reflexión (`reflect.py`) y la recuperación (`retrieve.py`), que sí
+llaman al modelo, están en la sección 8.f.
 
 ### Qué condición guarda qué, como dato y no como `if`
 

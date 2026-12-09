@@ -35,9 +35,17 @@ PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --config configs/experiments/base_reglas.yaml               # línea base sin LLM, no gasta API
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --config configs/experiments/A_sin_memoria.yaml             # defensor LLM sin memoria
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/C_reflexion.yaml \
+    --seed 7 --episodios 10                                     # una secuencia con reflexión
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay \
     runs/base_reglas/ep_0007.jsonl                              # ver un episodio turno a turno
 ```
+
+En B y C la memoria se acumula **dentro** de cada semilla: una semilla es una secuencia de
+episodios en orden, y al pasar a la siguiente se empieza de cero. Los archivos pasan a
+llamarse `ep_0007_00.jsonl`, `ep_0007_01.jsonl`… y cada uno lleva su propia reflexión y lo
+que recuperó. Una secuencia de 10 episodios de C son unos 450.000 tokens.
 
 Una corrida de 20 semillas dura horas y va en serie. Lánzala con `caffeinate -i`: si el Mac
 se suspende, el proceso se para sin dar error y el hueco en `runs/` parece un fallo del
