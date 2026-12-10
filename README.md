@@ -1,5 +1,7 @@
 # Sandbox 2v1 con defensor que se automejora
 
+[![pruebas](https://github.com/thomaszambrano/Self-ImprovementAgent/actions/workflows/pruebas.yml/badge.svg)](https://github.com/thomaszambrano/Self-ImprovementAgent/actions/workflows/pruebas.yml)
+
 Sandbox académico y defensivo: **2 atacantes guionizados** (sigiloso y ruidoso) contra
 **1 defensor LLM** en una red simulada de ~10 hosts. Tras cada episodio el defensor escribe una
 reflexión, la guarda en memoria y la recupera en el siguiente.
@@ -140,6 +142,18 @@ defensor para comprobar que la segunda llamada idéntica sale de la caché.
 El `PYTHONPATH=src` está ahí porque en algunos entornos Python no procesa los archivos `.pth` y la
 instalación editable no surte efecto. Si en tu terminal `.venv/bin/python -c "import sandbox2v1"`
 funciona sin él, puedes omitirlo.
+
+### En GitHub
+
+`.github/workflows/pruebas.yml` corre la misma suite en cada push y cada pull request a `main`,
+con Python 3.11 y sin un solo secreto: la suite entera sustituye el cliente LLM, así que no
+necesita `NVIDIA_API_KEY` ni `.env`. Si una prueba nueva los necesita de verdad, está mal
+escrita; el experimento se reproduce desde los JSONL de `runs/`, no desde el endpoint.
+
+El CI **no corre episodios**. Una secuencia de 10 cuesta ~450.000 tokens de API y se lanza a
+mano. Además comprueba una regla de alcance del proyecto: que ningún módulo del entorno ni de
+los atacantes importe un cliente de red. El único que habla con el exterior es el del defensor,
+`agents/llm_client.py`.
 
 ## Estado
 

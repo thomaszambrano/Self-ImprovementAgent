@@ -23,7 +23,7 @@ Sandbox académico y defensivo: 2 atacantes guionizados (sigiloso y ruidoso) con
 
 ## Comandos
 - Instalar: `uv venv --python 3.11 && uv pip install -e ".[dev]"` (listo, fase 0)
-- Probar: `.venv/bin/python -m pytest` (listo, fase 0)
+- Probar: `.venv/bin/python -m pytest` (listo, fase 0). Las mismas pruebas corren en GitHub Actions (`.github/workflows/pruebas.yml`) en cada push y pull request a `main`: Python 3.11, sin secretos y sin llamar a ningún modelo. El CI **nunca** corre episodios: una secuencia cuesta ~450.000 tokens de API y se lanza a mano. Si una prueba nueva necesita `NVIDIA_API_KEY` de verdad, está mal escrita
 - Prueba de humo del cliente LLM: `PYTHONPATH=src .venv/bin/python -m sandbox2v1.agents.llm_client` (listo, fase 0)
 - Calibrar el entorno: `PYTHONPATH=src .venv/bin/python docs/sonda_calibracion.py 200` (listo, fase 1)
 - Medir la dificultad por nivel de atacante: `PYTHONPATH=src .venv/bin/python docs/sonda_agresividad.py 200` (listo, fase 1)

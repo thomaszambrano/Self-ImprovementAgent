@@ -1,0 +1,60 @@
+# Las pruebas del sandbox, en cada push y cada pull request.
+#
+# No usa secretos ni llama a ningun modelo: la suite entera mockea el cliente LLM
+# (`monkeypatch.setattr(cli, "_pedir", ...)`), asi que corre sin `NVIDIA_API_KEY` y sin
+# `.env`. Si alguna prueba nueva necesitara la clave de verdad, esta mal escrita: el
+# experimento se reproduce desde los JSONL de `runs/`, no desde el endpoint.
+#
+# Tampoco corre episodios. Una secuencia cuesta ~450.000 tokens de API, y eso se lanza a
+# mano (ver CLAUDE.md), nunca desde CI.
+name: pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # 3.11 es la version del proyecto (`requires-python = ">=3.11"`). Una sola, no una
+      # matriz: el objetivo es que la suite no se rompa, no soportar varias versiones.
+      - name: Crear el entorno
+        run: uv venv --python 3.11
+
+      - name: Instalar el paquete y pytest
+        run: uv pip install -e ".[dev]"
+
+      - name: Correr las pruebas
+        run: .venv/bin/python -m pytest
+
+      # Lo que el alcance del proyecto prohibe (ver CLAUDE.md y la skill
+      # guardia-alcance-defensivo): los atacantes y la red son simulados y no deben abrir
+      # ninguna conexion. El unico modulo que habla con el exterior es `agents/llm_client.py`,
+      # y es del defensor. Si alguien importa un cliente de red en el entorno o en los
+      # atacantes, esto falla antes de que llegue a main.
+      - name: Comprobar que los atacantes y el entorno no salen a la red
+        run: |
+          if grep -rnE '^[[:space:]]*(import|from)[[:space:]]+(httpx|requests|socket|urllib|aiohttp)' \
+               src/sandbox2v1/env src/sandbox2v1/agents/scripted_attackers.py; then
+            echo "::error::un modulo del entorno o de los atacantes importa un cliente de red"
+            exit 1
+          fi
+          echo "sin clientes de red en el entorno ni en los atacantes"
