@@ -27,12 +27,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Instalar uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10
         with:
           enable-cache: true
+          # No hay uv.lock, asi que la clave de la cache sale de las dependencias
+          # declaradas; sin esto la cache nunca se invalida.
+          cache-dependency-glob: pyproject.toml
 
       # 3.11 es la version del proyecto (`requires-python = ">=3.11"`). Una sola, no una
       # matriz: el objetivo es que la suite no se rompa, no soportar varias versiones.
