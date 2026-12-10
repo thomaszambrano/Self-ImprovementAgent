@@ -631,3 +631,60 @@ Sigue abierto el sesgo del contador de crédito (`veces_recuperada` cuenta turno
 cuenta episodios, así que la razón no pasa de 1/3 y nunca llega al umbral de archivado de 0,30):
 la memoria nunca poda una lección mala. Es la primera sospecha sobre el daño de C y lo primero
 que habría que arreglar antes de volver a correr, aunque obliga a repetir la semilla 3.
+
+## 10-dic-2026 · Contador arreglado, C recorrida y prueba del techo
+
+Tres cosas, en orden.
+
+**1. El contador de crédito estaba roto y lo que escribí en la entrada anterior sobre él era
+peor que incompleto: era falso.** Dije que «la memoria nunca poda una lección mala». Lo contrario
+es lo que pasaba. `veces_recuperada` subía una vez por turno (la recuperación ocurre en los
+turnos 0, 3 y 10) mientras `veces_util` subía una vez por episodio, así que la utilidad tenía
+techo en 1/3 = 0,333, pegado al umbral de archivado de 0,30, y `minimo_recuperada = 5` se
+alcanzaba en el segundo episodio. Medido en la memoria vieja: **29 de 31 lecciones archivadas**,
+utilidades de 0,00 a 0,24. La memoria no dejaba de podar: se autodestruía. El arreglo cuenta
+una recuperación por episodio y no por turno (`memory/store.py`), con dos pruebas nuevas que
+fijan la semántica. Con él, la memoria nueva de C termina con 24 lecciones vivas y 9 archivadas
+de 33, utilidad media 0,46 y rango completo 0,00–1,00.
+
+**2. C recorrida completa (6 semillas × 10 episodios, 3,3 M de tokens, 2076 s).** El arreglo
+cambia la significación pero no el comportamiento: ninguna métrica separa las dos corridas de C
+(detección p = 0,75, falsos positivos p = 0,22, hosts p = 0,125). Lo que sí cambia es la
+lectura: **A vs C pasa de p = 0,031 a p = 0,156**, así que el titular «la reflexión es peor que
+no recordar» no se sostiene. Lo que queda es «no le gana», y un efecto sí significativo en la
+dirección contraria a la deseada: C se dispara 15,7 veces por episodio contra 8,3 de A
+(p = 0,031) y 4,8 de B (p = 0,031). A cambio, C es la condición que menos hosts deja
+comprometidos (1,12).
+
+**3. La prueba del techo, que es lo que valía la pena.** Faltaba separar dos explicaciones del
+resultado negativo: ¿la reflexión escribe lecciones malas, o el defensor no sabe usar una
+lección buena? Escribí yo a mano la mejor lección posible —mirando los JSONL ya corridos, el
+sigiloso recorre casi el mismo camino en las 6 semillas— y la sembré sin pasar por la
+reflexión (`configs/experiments/techo_oraculo.yaml`, `docs/sembrar_oraculo.py`). Un episodio por
+semilla, 0,39 M de tokens, 476 s.
+
+**Detección del sigiloso: 3,83 turnos, contra 9,00 de A, 12,88 de C y 16,63 de B.** Mejor que
+todo lo demás, con p = 0,031 frente a B, C y las reglas. Y el margen sobre el piso del entorno
+—el primer turno en que una alerta cae sobre un host que el sigiloso ya tiene— baja de 8,4
+turnos en C y 7,6 en B a **1,8 turnos**. El defensor sabe usar una lección buena casi hasta el
+límite físico del entorno. **La hipótesis «el cuello de botella es el defensor» queda
+descartada: el cuello es la reflexión.** Eso justifica rediseñarla.
+
+Y un hallazgo que no buscaba: **la lección correcta empeora todo lo que no mide.** Las 6
+semillas detectan al ruidoso mucho más tarde con la lección puesta (6,0 → 21,3 turnos,
+p = 0,031, los 6 signos iguales), los hosts comprometidos suben de 1,5 a 4,5 y se pierde una
+semilla más por exfiltración. El reparto de acciones lo explica: de los 201 turnos de defensor,
+110 apuntan a `pc-03`, e `investigar_host` pasa de 23 veces a 99. El defensor obedeció la frase
+que yo escribí —«una alerta aislada en cualquier otro host es casi siempre falsa: no gastar
+turnos ahí»— y el ruidoso entró por la puerta. Dos restricciones duras para el rediseño: la
+lección tiene que llevar su alcance dentro (a qué perfil aplica y qué no autoriza a dejar de
+hacer), y el crédito no puede medirse en un solo eje.
+
+El mecanismo de fondo también quedó medido: **en 59 de los 60 episodios de C aparecen los seis
+tipos de alerta del entorno.** Una lección «si aparece ALERTA_X entonces aislar» tiene un
+antecedente que se cumple siempre, así que es una orden incondicional disfrazada de regla. Eso
+explica a la vez la hiperactividad y la pendiente plana. Y la curva por episodio dice que todo
+el efecto de la memoria es el salto del episodio 0 al 1: después, meseta. La unidad de análisis
+útil es ese par, no la secuencia de 10.
+
+Todo en `docs/resultados.md`, reescrito con las cifras nuevas.

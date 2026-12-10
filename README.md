@@ -21,7 +21,7 @@ comandos reales ni tráfico fuera del simulador.
 | [`docs/protocolo.md`](docs/protocolo.md) | El experimento: pregunta, condiciones A/B/C, métricas, presupuesto |
 | [`docs/diseno.md`](docs/diseno.md) | La arquitectura y por qué está así |
 | [`docs/modelos_nvidia.md`](docs/modelos_nvidia.md) | Qué modelos se pueden llamar y los límites reales, medidos |
-| [`docs/resultados.md`](docs/resultados.md) | **Los resultados de la fase 4**: la tabla A/B/C, la prueba emparejada y qué salió |
+| [`docs/resultados.md`](docs/resultados.md) | **Los resultados de la fase 4**: la tabla A/B/C, la prueba emparejada, la prueba del techo y qué salió |
 | [`docs/bitacora.md`](docs/bitacora.md) | Qué se hizo, qué se decidió y qué se rompió, por semana |
 | [`CLAUDE.md`](CLAUDE.md) | Convenciones de trabajo |
 
@@ -163,7 +163,7 @@ los atacantes importe un cliente de red. El único que habla con el exterior es 
 | 1 | Entorno simulado: motor, red, telemetría, atacantes | **terminada** (7-dic-2026): calibrado en 54 %, eje de agresividad medido, informe gráfico, 45 pruebas pasan |
 | 2 | Línea base: defensor LLM sin memoria y métricas | **terminada** (8-dic-2026): reglas 60% contra LLM 90% sobre 20 semillas, 0 errores de formato, 91 pruebas pasan |
 | 3 | Bucle de reflexión y memoria (A/B/C) | **terminada** (9-dic-2026): 10 episodios de C en la semilla 3, 10 reflexiones válidas al primer intento, 6 lecciones tras deduplicar, 208 pruebas pasan |
-| 4 | Evaluación: B y C en 6 semillas × 10 episodios, A reusada de la fase 2 | **corrida y cerrada** (9-dic-2026): 120 episodios nuevos, 0 errores de JSON, 7,2 M de tokens. El resultado va en contra de la hipótesis: sin memoria detecta antes que con reflexión (9,00 contra 13,92 turnos, p = 0,031). Todo en [`docs/resultados.md`](docs/resultados.md) |
+| 4 | Evaluación: B y C en 6 semillas × 10 episodios, A reusada de la fase 2 | **corrida y cerrada** (10-dic-2026): 180 episodios nuevos (C recorrida tras arreglar el contador de crédito), 0 errores de JSON, 8,6 M de tokens. El resultado va en contra de la hipótesis: la memoria no mejora la detección y la reflexión dispara el triple de falsas alarmas que la memoria cruda. La prueba del techo muestra que el cuello de botella es la reflexión, no el defensor: con una lección escrita a mano el mismo defensor detecta en 3,83 turnos. Todo en [`docs/resultados.md`](docs/resultados.md) |
 | 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |
 
 ## Configuración

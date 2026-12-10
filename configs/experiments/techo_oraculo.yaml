@@ -1,0 +1,42 @@
+# La prueba del techo: cuanto se puede ganar con la MEJOR leccion posible.
+#
+# No es una condicion del estudio y no entra en la tabla A/B/C. Es un diagnostico que
+# separa dos explicaciones incompatibles del resultado de la fase 4, donde ni B ni C
+# aprendieron nada dentro de la secuencia (pendientes de -0,015 a -0,533, todas con
+# p > 0,37):
+#
+#   (i)  la reflexion escribe lecciones malas, pero el defensor sabria usar una buena;
+#   (ii) el defensor no convierte una leccion en una politica distinta, por buena que sea.
+#
+# Aqui la leccion NO la escribe el defensor: la escribe el experimentador mirando los
+# JSONL ya corridos, y se siembra en la memoria antes del episodio. Es trampa a
+# proposito: fija una cota superior. Si ni asi mejora la deteccion, el cuello de botella
+# es (ii) y rediseniar la reflexion no sirve de nada.
+#
+# Por que la leccion oraculo es facil de escribir, y por que eso hace el resultado de la
+# fase 4 mas fuerte y no mas debil: medido sobre los 60 episodios de C, el sigiloso hace
+# casi lo mismo en las seis semillas (empieza en pc-03, escala privilegios ahi, escanea
+# srv-db-01, lo explota y sigue a srv-file-01) y lo unico que cambia es en que turno
+# arranca. Hay UN hecho que aprender y es el mismo en todas las semillas. Que diez
+# episodios de reflexion no lo aprendan no es un problema de generalizacion.
+#
+# UN episodio por semilla, no diez: con temperatura 0 y la memoria sembrada y congelada,
+# el episodio 1 tendria el mismo prompt que el 0 y saldria entero de la cache. El
+# contraste es contra el episodio 0 de A en la misma semilla, que es el mismo entorno sin
+# memoria: 6 pares, la misma prueba de permutacion de signos emparejada por semilla.
+#
+# Sembrar la memoria: PYTHONPATH=src .venv/bin/python docs/sembrar_oraculo.py
+nombre: techo_oraculo
+condicion: memoria_con_reflexion
+descripcion: Diagnostico, no condicion. La mejor leccion posible, escrita a mano, sembrada antes del episodio.
+escenario: configs/scenarios/red_10_hosts.yaml
+agresividad: 1
+semillas: [0, 1, 2, 3, 4, 5]
+episodios_por_secuencia: 1
+metrica_de_credito: falsos_positivos
+defensor:
+  tipo: llm
+  rol: defensor
+  version_prompt: defensor_v2
+  pensar: false
+  temperatura: 0.0
