@@ -145,12 +145,17 @@ es un caso aislado, no el comportamiento general.
 - **No dice que la memoria episódica no sirva en general.** Dice que *esta* memoria, con *este*
   modelo, *este* prompt y *esta* forma de recuperar (k = 3, tope de 600 tokens) empeora *esta*
   métrica en un sandbox de 10 hosts y 40 turnos.
-- El contador de crédito tiene un sesgo conocido y sin corregir (`veces_recuperada` cuenta
-  turnos y `veces_util` cuenta episodios, así que la razón no puede pasar de 1/3 y nunca llega
-  al umbral de archivado de 0,30). Eso significa que la memoria **nunca poda** una lección mala:
-  una vez escrita, se queda. Es candidato número uno a explicar el daño de C, y es lo primero
-  que habría que arreglar antes de volver a correr. Corregirlo obliga a repetir la semilla 3
-  para mantener la comparabilidad.
+- **Esta corrida salió con el contador de crédito roto, y el efecto es grave.**
+  `veces_recuperada` subía una vez por **turno** (se recupera en los turnos 0, 3 y 10) mientras
+  `veces_util` sube una vez por **episodio**, así que `utilidad` tenía un techo de 1/3 = 0,333,
+  apenas por encima del umbral de archivado de 0,30; y `minimo_recuperada = 5` se alcanzaba ya
+  en el segundo episodio. Lo medido en `runs/C_reflexion/memoria.sqlite`: **29 de las 31
+  lecciones acabaron archivadas**, con utilidades de 0,00 a 0,24. La memoria de C no acumulaba,
+  se autodestruía. La semilla 4, la que colapsa en un punto fijo, terminó con una sola lección
+  y archivada: sin nada que recuperar, era A con pasos extra. El bug se corrigió después de
+  esta corrida y los datos de esta quedan en `runs/C_reflexion_v1_contador_roto/`. **B no está
+  afectada**: guarda resúmenes crudos, no lecciones, y nunca pasa por el archivado, así que
+  sigue siendo comparable.
 - El tope de 600 tokens del bloque de memoria iguala el presupuesto de contexto de B y C, así
   que la diferencia entre las dos no es cuántos tokens leen, sino qué leen. Pero también
   significa que C nunca ve más de unas pocas lecciones, por buenas que sean.

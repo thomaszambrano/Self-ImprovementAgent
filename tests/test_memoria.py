@@ -332,10 +332,20 @@ def test_acreditar_sin_credito_no_sube_nada(mem):
     assert f.veces_util == 0 and f.utilidad == 0.0
 
 
+def _recuperar_en_episodios(mem, rid, n, *, turnos=(0, 3, 10), desde=1):
+    """La leccion entra al prompt en n episodios distintos, en varios turnos de cada uno."""
+    for i in range(n):
+        eid = mem.guardar_episodio(
+            condicion="memoria_con_reflexion", semilla=0, indice_en_secuencia=desde + i,
+            metricas=unas_metricas(semilla=0, condicion="memoria_con_reflexion"),
+        )
+        for t in turnos:
+            mem.registrar_recuperacion(episodio_id=eid, reflexion_id=rid, turno=t)
+
+
 def test_se_archiva_lo_muy_recuperado_y_poco_util(mem):
-    eid, rid, _ = _guardar(mem)
-    for t in range(5):
-        mem.registrar_recuperacion(episodio_id=eid, reflexion_id=rid, turno=t)
+    _, rid, _ = _guardar(mem)
+    _recuperar_en_episodios(mem, rid, 5)
     assert mem.archivar_inutiles("memoria_con_reflexion", 0) == [rid]
     assert mem.candidatas("memoria_con_reflexion", 0) == []
     assert len(mem.candidatas("memoria_con_reflexion", 0, incluir_archivadas=True)) == 1
@@ -344,16 +354,49 @@ def test_se_archiva_lo_muy_recuperado_y_poco_util(mem):
 def test_archivar_no_borra_la_fila(mem):
     """Archivada sale del prompt, no del analisis posterior."""
     eid, rid, _ = _guardar(mem)
-    for t in range(5):
-        mem.registrar_recuperacion(episodio_id=eid, reflexion_id=rid, turno=t)
+    mem.registrar_recuperacion(episodio_id=eid, reflexion_id=rid, turno=0)
+    _recuperar_en_episodios(mem, rid, 5)
     mem.archivar_inutiles("memoria_con_reflexion", 0)
     assert mem.recuperadas_en(eid) != []
 
 
 def test_no_se_archiva_lo_poco_recuperado(mem):
+    _, rid, _ = _guardar(mem)
+    _recuperar_en_episodios(mem, rid, 4)
+    assert mem.archivar_inutiles("memoria_con_reflexion", 0) == []
+
+
+def test_recuperar_en_varios_turnos_del_mismo_episodio_cuenta_una_vez(mem):
+    """El bug que arruino la primera corrida de C.
+
+    `veces_util` sube una vez por episodio. Si `veces_recuperada` subiera una vez por
+    turno, con recuperacion en los turnos 0, 3 y 10 la utilidad tendria un techo de
+    1/3 = 0,333 y el umbral de archivado de 0,3 archivaria casi cualquier leccion. En la
+    corrida real archivo 29 de 31. El detalle por turno se conserva en `recuperaciones`.
+    """
     eid, rid, _ = _guardar(mem)
-    for t in range(4):
+    for t in (0, 3, 10):
         mem.registrar_recuperacion(episodio_id=eid, reflexion_id=rid, turno=t)
+    f = mem.candidatas("memoria_con_reflexion", 0)[0]
+    assert f.veces_recuperada == 1, "la unidad es el episodio, no el turno"
+    assert len(mem.recuperadas_en(eid)) == 3, "el detalle por turno no se pierde"
+    mem.acreditar(eid, util=True)
+    assert mem.candidatas("memoria_con_reflexion", 0)[0].utilidad == 1.0
+
+
+def test_una_leccion_util_en_todos_los_episodios_nunca_se_archiva(mem):
+    """Con el techo de 1/3 esta leccion se archivaba: util en todos y aun asi fuera."""
+    _, rid, _ = _guardar(mem)
+    for i in range(6):
+        eid = mem.guardar_episodio(
+            condicion="memoria_con_reflexion", semilla=0, indice_en_secuencia=i + 1,
+            metricas=unas_metricas(semilla=0, condicion="memoria_con_reflexion"),
+        )
+        for t in (0, 3, 10):
+            mem.registrar_recuperacion(episodio_id=eid, reflexion_id=rid, turno=t)
+        mem.acreditar(eid, util=True)
+    f = mem.candidatas("memoria_con_reflexion", 0)[0]
+    assert f.utilidad == 1.0
     assert mem.archivar_inutiles("memoria_con_reflexion", 0) == []
 
 

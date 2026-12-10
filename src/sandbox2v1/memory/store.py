@@ -88,7 +88,11 @@ class FilaReflexion:
 
     @property
     def utilidad(self) -> float:
-        """Fraccion de veces que estuvo presente en un episodio mejor que la media movil.
+        """Fraccion de **episodios** en que estuvo presente y salieron mejor que la media movil.
+
+        Numerador y denominador van en episodios, no en turnos: ver
+        `registrar_recuperacion`. Asi el maximo es 1.0 y el umbral de archivado de 0,3
+        significa lo que dice PLAN.md paso 8.
 
         Sin recuperaciones todavia no hay evidencia en contra: vale 1.0, para que una
         leccion nueva no nazca archivada.
@@ -356,17 +360,30 @@ class Memoria:
 
         Sin esto no se puede analizar nada despues: una mejora sin saber que leccion
         estaba presente no se puede atribuir a la memoria.
+
+        Cada turno entra en `recuperaciones`, pero `veces_recuperada` sube **una sola vez
+        por episodio**. Las dos cifras tienen que estar en la misma unidad que
+        `veces_util`, que es por episodio, o `utilidad` compara peras con manzanas: con
+        recuperacion en los turnos 0, 3 y 10, contar por turno le pone a la razon un techo
+        de 1/3 = 0,333 y entonces el umbral de archivado de 0,3 archiva casi todo. Fue
+        exactamente lo que paso en la primera corrida de C: 29 de 31 lecciones archivadas.
+        El detalle por turno no se pierde, sigue en `recuperaciones`.
         """
+        ya_en_este_episodio = self.con.execute(
+            "SELECT 1 FROM recuperaciones WHERE episodio_id=? AND reflexion_id=? LIMIT 1",
+            (episodio_id, reflexion_id),
+        ).fetchone()
         self.con.execute(
             """INSERT INTO recuperaciones
                  (episodio_id, reflexion_id, turno, puntaje_similitud, puntaje_rerank, posicion)
                VALUES (?,?,?,?,?,?)""",
             (episodio_id, reflexion_id, turno, similitud, rerank, posicion),
         )
-        self.con.execute(
-            "UPDATE reflexiones SET veces_recuperada=veces_recuperada+1 WHERE id=?",
-            (reflexion_id,),
-        )
+        if ya_en_este_episodio is None:
+            self.con.execute(
+                "UPDATE reflexiones SET veces_recuperada=veces_recuperada+1 WHERE id=?",
+                (reflexion_id,),
+            )
         self.con.commit()
 
     def recuperadas_en(self, episodio_id: str) -> list[sqlite3.Row]:
@@ -398,6 +415,9 @@ class Memoria:
         self, condicion: str, semilla: int, *, minimo_recuperada: int = 5, umbral: float = 0.3
     ) -> list[str]:
         """Archiva lo que se recupero bastante y casi nunca coincidio con un buen episodio.
+
+        `minimo_recuperada` son **episodios** en que la leccion estuvo delante del
+        defensor, no turnos: con una secuencia de 10 episodios, 5 es la mitad.
 
         Archivar no borra: la fila sigue ahi para el analisis posterior, solo deja de
         entrar en el prompt.
