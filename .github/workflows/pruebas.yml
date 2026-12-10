@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Instalar uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.2  # el tag movil v10 no existe: hay que fijar la version
         with:
           enable-cache: true
           # No hay uv.lock, asi que la clave de la cache sale de las dependencias
