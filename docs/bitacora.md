@@ -597,3 +597,37 @@ datos, reportar el sesgo, y arreglarlo antes de alargar las secuencias.
 
 La caché ya ahorra entre el 8 % (A) y el 16 % (C) de las llamadas dentro de una corrida, y vive en
 disco: si una corrida se corta a medias, repetir esa semilla con `--rehacer` sale casi gratis.
+
+## Fase 4 cerrada: la memoria empeoró la defensa
+
+Se corrieron B (6 semillas × 10 episodios, 3356 s) y C (semillas 0,1,2,4,5 × 10 episodios,
+2297 s, más la semilla 3 que ya estaba). 120 episodios nuevos, 0 errores de JSON, 7,2 M de
+tokens contados y 5,0 M al endpoint.
+
+El resultado contradice la hipótesis del proyecto y está en `docs/resultados.md`:
+
+- En la métrica pre-registrada (turnos hasta detectar al sigiloso, censurada en 40),
+  **A sin memoria 9,00 · C reflexión 13,92 · B memoria cruda 16,63** en las 6 semillas comunes.
+- **A vs C: p = 0,031**, significativo y en contra de la hipótesis. A vs B: p = 0,0625, el suelo
+  de la rejilla con un empate; d_z = −1,35, el efecto más grande del estudio.
+- **B vs C: p = 0,34.** Reflexionar no arregla lo que rompe recordar en crudo.
+- A le gana a las reglas (p = 0,035); B y C no (p = 0,78 y p = 0,50).
+
+Dos fallos opuestos: B baja los falsos positivos a 4,8 y se vuelve pasiva; C los sube a 12,7 y
+se vuelve hiperactiva (B vs C en falsos positivos: p = 0,031, d_z = −4,27). El mecanismo de C
+está medido: `prompts/reflexion_v1.md` pide la lección en forma `"Si <señal>, entonces <acción>
+en <dónde>"`, y 37 de las 60 lecciones acabaron mandando `aislar_host` contra 17 que dicen
+`investigar_host antes de aislar_host`. El defensor las obedece como órdenes.
+
+Ninguna de las dos aprende dentro de la secuencia: pendiente por episodio de B −0,533
+(p = 0,47) y de C +0,088 (p = 0,91). En 5 de las 6 semillas de B el episodio 1 —el primero que
+recibe memoria— es el peor de su secuencia.
+
+Decisión que cierra el gasto: **las semillas retenidas (100 a 105) no se corren.** Estaban
+condicionadas a que B y C se separaran en la métrica principal y no se separan, así que medir
+transferencia no tiene sentido. Ahorro de ~0,8 M de tokens.
+
+Sigue abierto el sesgo del contador de crédito (`veces_recuperada` cuenta turnos y `veces_util`
+cuenta episodios, así que la razón no pasa de 1/3 y nunca llega al umbral de archivado de 0,30):
+la memoria nunca poda una lección mala. Es la primera sospecha sobre el daño de C y lo primero
+que habría que arreglar antes de volver a correr, aunque obliga a repetir la semilla 3.
