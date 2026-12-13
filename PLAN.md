@@ -170,6 +170,31 @@ Son seis fases (0 a 5) y cada una termina con una prueba concreta antes de pasar
 
 **Riesgos:** límites de llamadas del endpoint gratuito. Con 3 condiciones × 5 semillas × 15 episodios × 40 turnos son unas 9 000 llamadas del defensor. Mitigación: correr por las noches, usar la caché, y si hace falta bajar a 3 semillas o 10 episodios.
 
+### Fase 4b. Segunda vuelta de la reflexión (diciembre de 2026)
+
+**Por qué existe.** La fase 4 cerró con un resultado claro y negativo: ni B ni C aprenden dentro de la secuencia (pendiente de C en detección −0,015 turnos por episodio, p = 1,00), y C se dispara mucho más sin detectar antes (falsos positivos 8,33 en A contra 15,70 en C, p = 0,031). La prueba del techo descartó la explicación cómoda: con una lección escrita a mano y sembrada en memoria, el mismo defensor baja a 3,83 turnos de detección, a 1,8 del piso del entorno. El defensor sabe aplicar una buena lección. El cuello de botella es la lección.
+
+El diagnóstico, con los números en `docs/resultados.md`:
+
+- 32 de las 60 lecciones tenían forma «si … entonces» y su antecedente era **un solo tipo de alerta**. Como en 59 de 60 episodios aparecen los seis tipos, el antecedente era siempre verdadero: la regla no seleccionaba nada.
+- 31 de esas 32 ordenaban aislar, y el defensor obedecía: de 201 turnos en la prueba del techo, 110 fueron contra el mismo host.
+- La lección del oráculo, óptima sobre el sigiloso, subió la detección del ruidoso de 6,0 a 21,3 turnos y los hosts comprometidos de 1,5 a 4,5. Una lección sin alcance no es parcial: es una venda.
+
+**Qué se construye.** Cuatro cambios, de los cuales tres se construyeron y uno lo descartó la medición.
+
+1. **La lección deja de ser prosa y pasa a ser un patrón evaluable** (`memory/patron.py`, `memory/schema_v2.py`). Una cadena de 1 a 3 alertas con tipo, subred, ventana de turnos y si caen en el mismo host. Nunca el nombre de un host: condicionar sobre `pc-03` es memorizar la semilla. El filtro de entrada ya no es de forma sino de **discriminación**: el patrón se mide contra las alertas del propio episodio y tiene que acertar al menos una vez, acertar más que fallar, y acertar al menos el doble de lo que acertaría dispararse en cualquier host con alguna alerta. Medido sobre los 60 episodios reales de C: así cae el 79 % de los patrones de un solo tipo, y 58 de los 60 episodios siguen admitiendo algún patrón del lenguaje que pasa la vara.
+2. **Lo que se recupera es la señal, no la orden** (`Leccion.como_bloque`). `accion_sugerida` se guarda para poder analizarla y no entra en el prompt del episodio siguiente. `no_deja_de_vigilar` es obligatorio, no puede ser «nada», y sí entra: la lección lleva su propio límite dentro.
+3. **El crédito pasa a cuatro ejes** (`memory/store_v2.py`): detección del sigiloso, detección del ruidoso, hosts comprometidos y falsos positivos, cada uno comparado contra el episodio 0 de la propia semilla, que es la única foto de esa semilla sin memoria dentro. Se archiva la lección que empeora **cualquier** eje de forma repetida, aunque brille en otro. Un solo eje le habría dado la nota máxima a la lección del oráculo.
+4. ~~Reescribir la consulta de recuperación para que incluya lo que varía.~~ **Descartado por medición, el 12-dic-2026.** La reescritura empeoraba el problema (parecido léxico medio entre consultas de 0,47 a 0,84: la andamiada repetida se come el vector), y sobre todo es inerte en la rejilla nueva: en el episodio 1 hay exactamente 1 lección en memoria, así que la recuperación ordena un solo elemento y la consulta da igual. Queda anotado para cuando una secuencia vuelva a ser larga; entonces hay que medirlo con embeddings de verdad, no con un proxy léxico.
+
+**La rejilla cambia: 2 episodios × 12 a 15 semillas, en vez de 10 × 6.** Todo el efecto de la memoria está en el salto del episodio 0 al 1; los ocho siguientes son presupuesto sin señal (curva de C: 9,0 → 13,2 15,7 14,8 11,0 12,8 19,3 10,7 10,3 12,0). Y el n de la prueba emparejada son las semillas, no los episodios: con 6 semillas el p mínimo es 0,031 y un solo empate lo sube a 0,0625. Coste estimado ~0,8 M de tokens, porque el episodio 0 de C es idéntico al de A y la caché por hash lo sirve entero.
+
+**Regla que hay que fijar antes de correr:** si la lección del episodio 0 se rechaza al medirla, esa semilla llega al episodio 1 con la memoria vacía y C degenera en A. La métrica principal se reporta **sobre todas las semillas**, con la memoria vacía incluida, y aparte el subconjunto que sí produjo lección. Quedarse solo con el subconjunto sería escoger las semillas cuyo episodio 0 admitió un buen patrón, que pueden ser justo las fáciles.
+
+**Terminado cuando:** existe la tabla A contra C-v2 con 12 o más semillas, con la tasa de rechazo de lecciones al lado, y `docs/resultados.md` dice si el patrón evaluable separa o no.
+
+**Riesgo principal:** que el modelo no encuentre ningún patrón que pase la vara y la tasa de rechazo se coma el experimento. Se lee en `motivo` de la línea `leccion` del JSONL sin gastar una llamada extra, porque la medición del patrón rechazado se guarda igual.
+
 ### Fase 5. Extensión (semanas 13 y 14, opcional)
 
 **Qué se construye:** atacantes que también aprenden y, solo si sobra tiempo, el primer paso hacia Docker.

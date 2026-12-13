@@ -688,3 +688,75 @@ el efecto de la memoria es el salto del episodio 0 al 1: después, meseta. La un
 útil es ese par, no la secuencia de 10.
 
 Todo en `docs/resultados.md`, reescrito con las cifras nuevas.
+
+## 12-dic-2026 · Fase 4b: la lección deja de ser una orden y pasa a ser un patrón medido
+
+La fase 4 dejó el diagnóstico cerrado: el defensor no es el cuello de botella (la prueba del
+techo bajó la detección a 3,83 turnos, a 1,8 del piso del entorno), la lección sí. Esta fase
+cambia qué es una lección, y nada más: escenario, atacantes, agresividad, modelo, temperatura,
+turnos de recuperación, k y el tope de tokens del bloque quedan exactamente como estaban, para
+que si C2 separa, la diferencia esté donde se puso.
+
+Cuatro cambios, los cuatro con una medición detrás y ninguno con una corrida nueva.
+
+**1. La lección es una cadena de alertas, no una frase.** `memory/patron.py` define un patrón
+de 1 a 3 eslabones, cada uno con tipo de alerta y subred, más `mismo_host` y `separacion_max`.
+Es un objeto evaluable sobre las alertas de un episodio, no texto libre. El motivo está medido:
+en 59 de los 60 episodios de C aparecen los seis tipos de alerta, así que un antecedente de un
+solo tipo se cumple siempre y la lección era una orden incondicional disfrazada de regla.
+
+**2. La lección se mide contra el ruido del propio episodio antes de guardarse.**
+`schema_v2.validar` exige que el patrón acierte al menos una vez sobre un host que el perfil sí
+había comprometido, que acierte más de lo que falla, y que supere por el doble la precisión
+trivial —la que sacaría un patrón que se disparase sobre cualquier host con alguna alerta—. Lo
+que no pasa la vara se descarta, con un reintento que lleva el motivo medido dentro. Sobre las
+lecciones reales de la fase 4 la vara rechaza cerca del 79% de los patrones de un solo tipo,
+que es justamente lo que tenía que rechazar.
+
+**3. Se recupera la señal, no la orden.** `accion_sugerida` se guarda —para poder analizarla—
+pero no entra en el prompt, y `no_deja_de_vigilar` es obligatorio y sí entra. Los dos vienen del
+mismo hallazgo: 31 de las 32 lecciones si-entonces de la fase 4 mandaban `aislar` y el defensor
+obedecía, y la lección del oráculo, óptima sobre el sigiloso, dejó la detección del ruidoso en
+21,3 turnos (desde 6,0) y los hosts comprometidos en 4,5 (desde 1,5).
+
+**4. El crédito es de cuatro ejes, contra el episodio 0 de la propia semilla.** Detección del
+sigiloso, detección del ruidoso, hosts comprometidos y falsos positivos; se archiva lo que
+empeora *cualquiera* de los cuatro. Con un solo eje, aquella lección del oráculo habría sacado
+la nota máxima. Y la referencia dejó de ser la media móvil: la media incluía episodios ya
+influidos por la misma lección que estaba juzgando, así que la lección acababa siendo su propia
+vara. El episodio 0 es la única foto de esa semilla sin memoria dentro.
+
+**Un rediseño que propuse y la medición mató.** Había escrito también un `retrieve_v2.py` que
+reescribía la consulta de recuperación en el vocabulario de las propias lecciones. Medido sobre
+los 60 episodios reales de C: más cadenas distintas (10 contra 9 en el turno 3, 27 contra 13 en
+el turno 10) pero *más* solapamiento léxico, no menos (parecido medio 0,82-0,84 contra
+0,47-0,53), porque el andamiaje repetido domina el conjunto de tokens. Y el número que lo cerró:
+en la corrida real de C había **una sola lección viva en memoria al empezar el episodio 1**
+(0 · 1,0 · 1,8 · 2,3 · 3,2 · 3,7 · 3,3 · 3,8 · 4,0 · 3,5 por episodio). Con la rejilla nueva la
+recuperación ordena un único elemento: la consulta no puede importar. Borré el módulo y dejé el
+punto tachado en `PLAN.md` con el porqué. También quedó confirmada la premisa de los puntos 1 y
+2: las cadenas de 2+ eslabones aparecen en el 23-39% de los hosts tocados, así que seleccionan
+de verdad, al revés que los tipos sueltos.
+
+**La rejilla cambia: 12 semillas × 2 episodios, al revés que la fase 4.** El n de la prueba
+emparejada son las semillas: con 6 el p bilateral mínimo es 0,031 y un empate lo sube a 0,0625,
+que fue exactamente lo que pasó entre B y C. Y más episodios no compran nada, porque la curva de
+C fue plana desde el episodio 1 (pendiente −0,015 turnos por episodio, p = 1,00). Coste estimado
+~0,8 M de tokens; no se lanza sin pedirlo.
+
+**Un riesgo pre-registrado, no escondido.** Como la vara rechaza patrones, habrá semillas que
+lleguen al episodio 1 con la memoria vacía, y ahí C2 degenera en A. Reportar solo las semillas
+que produjeron lección sería un efecto de selección (podría estar escogiendo las fáciles), así
+que `PLAN.md` fija la métrica principal **sobre todas las semillas**, y el subconjunto con
+lección se reporta aparte.
+
+Todo esto va con dobles y sin una sola llamada al endpoint: 343 pruebas en verde, 12 de ellas en
+`tests/test_c2_runner.py`, que comprueba lo único que las pruebas de pieza no pueden ver —que el
+runner enchufa las piezas—. Son cuatro cosas que, si se desconectan, no dan error y hacen que el
+experimento mida otra cosa en silencio: que la condición abre `MemoriaV2` (sin la tabla
+`creditos` el crédito por ejes desaparecería sin avisar), que el JSONL se queda con la medición
+también cuando la lección se rechaza, que `accion_sugerida` no llega al prompt, y que el crédito
+se escribe en los cuatro ejes contra el episodio 0 y no contra el propio episodio.
+
+Los artefactos de la v1 quedan intactos: `schema.py`, `reflect.py`, `store.py` y `retrieve.py`
+siguen donde estaban, así que las corridas de la fase 4 se leen igual que ayer.

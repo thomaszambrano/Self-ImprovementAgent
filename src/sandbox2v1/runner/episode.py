@@ -42,9 +42,12 @@ from ..env.engine import Motor
 from ..env.network import Escenario, cargar_escenario
 from ..eval.metrics import MetricasEpisodio, medir, resumen, tabla
 from ..memory.reflect import reflexionar, resumen_crudo
+from ..memory.reflect_v2 import destilar
 from ..memory.retrieve import DefensorConMemoria, Recuperador
+from ..memory.retrieve_lecciones import RecuperadorDeLecciones
 from ..memory.schema import que_guarda, usa_memoria
 from ..memory.store import Memoria
+from ..memory.store_v2 import MemoriaV2
 
 RAIZ = Path(__file__).resolve().parents[3]
 #: Tope de reloj por episodio: red de seguridad contra una conexion que se queda a medias,
@@ -56,7 +59,17 @@ RAIZ = Path(__file__).resolve().parents[3]
 #: sistema esta suspendido: para una corrida larga, `caffeinate -i`.
 LIMITE_EPISODIO_S = 900
 DIR_RUNS = RAIZ / "runs"
-CONDICIONES = ("sin_memoria", "memoria_sin_reflexion", "memoria_con_reflexion")
+CONDICIONES = (
+    "sin_memoria",
+    "memoria_sin_reflexion",
+    "memoria_con_reflexion",
+    "memoria_con_patron",   # C2, la fase 4b
+)
+
+#: La condicion de la fase 4b, escrita una sola vez: cambia el almacen, el recuperador y la
+#: llamada de fin de episodio, y tenerla en tres literales sueltos era pedir que uno de los
+#: tres se quedara atras.
+CONDICION_PATRON = "memoria_con_patron"
 
 
 class ConfigDefensor(BaseModel):
@@ -357,6 +370,7 @@ def _cerrar_episodio(
     media_previa: float | None,
     embeber: Callable[..., list[list[float]]] = embed,
     reflexionar_con: Callable[..., Any] = reflexionar,
+    destilar_con: Callable[..., Any] = destilar,
     verboso: bool = True,
 ) -> None:
     """Todo lo que pasa entre un episodio y el siguiente. Aqui vive la fase 3 entera.
@@ -378,7 +392,27 @@ def _cerrar_episodio(
     pasaje = ""
     reflexion = None
 
-    if que == "reflexion":
+    leccion = None
+    discriminacion = None
+
+    if que == "patron":
+        # C2. La diferencia con C no es el informe —es el mismo— sino que aqui la leccion
+        # se mide antes de guardarse, y la medicion se escribe en el JSONL aunque la
+        # leccion se caiga: es lo que permite contar despues por que se cayeron.
+        res = destilar_con(
+            ep.resultado, ep.metricas, indice=indice,
+            modelo=_modelo_de(cfg.defensor) or None,
+            semilla=cfg.defensor.semilla_modelo if cfg.defensor.semilla_modelo is not None else semilla,
+            temperatura=cfg.defensor.temperatura,
+        )
+        anexar(ep.ruta, [res.a_jsonl()])
+        if res.valida:
+            leccion = res.leccion
+            discriminacion = res.discriminacion
+            pasaje = leccion.texto_a_embeber()
+        elif verboso:
+            print(f"    sin leccion: {res.motivo}"[:200], flush=True)
+    elif que == "reflexion":
         res = reflexionar_con(
             ep.resultado, ep.metricas, indice=indice,
             modelo=_modelo_de(cfg.defensor) or None,
@@ -419,6 +453,16 @@ def _cerrar_episodio(
         embedding_resumen=vector if texto else None,
         ruta_jsonl=relativa,
     )
+    if leccion is not None and vector is not None:
+        lid, fusionada = memoria.guardar_leccion(
+            episodio_id=eid, condicion=cfg.condicion, semilla=semilla,
+            leccion=leccion, discriminacion=discriminacion.a_json() if discriminacion else None,
+            embedding=vector,
+        )
+        anexar(ep.ruta, [{
+            "tipo": "memoria", "episodio_id": eid, "reflexion_id": lid,
+            "fusionada": fusionada,
+        }])
     if reflexion is not None and vector is not None:
         rid, fusionada = memoria.guardar_reflexion(
             episodio_id=eid, condicion=cfg.condicion, semilla=semilla,
@@ -431,6 +475,22 @@ def _cerrar_episodio(
 
     if recuperador is not None:
         recuperador.volcar(eid)
+
+    if que == "patron":
+        # El credito de C2 no usa `media_previa` ni `metrica_de_credito`: son cuatro ejes a
+        # la vez y la referencia es el episodio 0 de la propia semilla, que `MemoriaV2`
+        # busca sola. Se archiva lo que empeora **cualquier** eje de forma repetida.
+        det = dict(getattr(ep.metricas, "turno_deteccion", {}) or {})
+        memoria.acreditar_ejes(eid, valores={
+            "deteccion_sigiloso": det.get("sigiloso"),
+            "deteccion_ruidoso": det.get("ruidoso"),
+            "hosts_comprometidos": ep.metricas.hosts_comprometidos,
+            "falsos_positivos": ep.metricas.falsos_positivos,
+        })
+        for lid, eje in memoria.archivar_daninas(cfg.condicion, semilla):
+            if verboso:
+                print(f"    leccion {lid} archivada: empeora {eje}", flush=True)
+        return
 
     if media_previa is not None:
         actual = getattr(ep.metricas, cfg.metrica_de_credito)
@@ -453,6 +513,7 @@ def correr_secuencia(
     embeber: Callable[..., list[list[float]]] = embed,
     reordenar: Callable[..., list[tuple[int, float]]] = rerank,
     reflexionar_con: Callable[..., Any] = reflexionar,
+    destilar_con: Callable[..., Any] = destilar,
 ) -> list[MetricasEpisodio]:
     """Corre los episodios de **una** semilla en orden, acumulando memoria entre ellos.
 
@@ -463,7 +524,12 @@ def correr_secuencia(
     n = episodios if episodios is not None else max(1, cfg.episodios_por_secuencia)
     usa = usa_memoria(cfg.condicion)
     propia = usa and memoria is None
-    mem = Memoria.de_experimento(cfg.nombre, raiz) if propia else (memoria if usa else None)
+    # C2 abre `MemoriaV2`, que es `Memoria` mas las tablas de `schema_v2.py`. Que sea una
+    # subclase y no un almacen aparte es lo que deja compartir la tabla de episodios: la
+    # ficha del episodio es la misma en las cuatro condiciones, y la referencia del credito
+    # por ejes sale justamente de ahi.
+    Clase = MemoriaV2 if cfg.condicion == CONDICION_PATRON else Memoria
+    mem = Clase.de_experimento(cfg.nombre, raiz) if propia else (memoria if usa else None)
     filas: list[MetricasEpisodio] = []
 
     with (mem if propia and mem is not None else nullcontext()):
@@ -471,9 +537,11 @@ def correr_secuencia(
             # Con un solo episodio el archivo mantiene el nombre corto de la fase 2, asi
             # que lo que ya hay en runs/ sigue siendo legible con el mismo comando.
             indice_archivo = None if n == 1 else i
+            ClaseRec = (
+                RecuperadorDeLecciones if cfg.condicion == CONDICION_PATRON else Recuperador
+            )
             rec = (
-                Recuperador(mem, cfg.condicion, semilla,
-                            embeber=embeber, reordenar=reordenar)
+                ClaseRec(mem, cfg.condicion, semilla, embeber=embeber, reordenar=reordenar)
                 if mem is not None else None
             )
             # La media movil se calcula ANTES de guardar este episodio: si no, el episodio
@@ -490,7 +558,8 @@ def correr_secuencia(
                 _cerrar_episodio(
                     cfg, ep, memoria=mem, recuperador=_rec, indice=_i,
                     media_previa=_media, embeber=embeber,
-                    reflexionar_con=reflexionar_con, verboso=verboso,
+                    reflexionar_con=reflexionar_con, destilar_con=destilar_con,
+                    verboso=verboso,
                 )
 
             try:
@@ -542,7 +611,12 @@ def limpiar_secuencia(
     borradas = {}
     sqlite = (raiz or DIR_RUNS) / cfg.nombre / "memoria.sqlite"
     if usa_memoria(cfg.condicion) and sqlite.exists():
-        with Memoria(sqlite) as mem:
+        # En C2 tiene que abrirse `MemoriaV2`: su `olvidar` es el que borra tambien las
+        # lecciones y sus creditos. Con la clase base, `--rehacer` dejaria vivas las
+        # lecciones de la corrida anterior y los episodios nuevos las recuperarian, sin que
+        # nada fallase.
+        Clase = MemoriaV2 if cfg.condicion == CONDICION_PATRON else Memoria
+        with Clase(sqlite) as mem:
             borradas = mem.olvidar(cfg.condicion, semilla)
     if verboso and (archivos or any(borradas.values())):
         detalle = ", ".join(f"{v} {k}" for k, v in borradas.items() if v)
@@ -605,7 +679,8 @@ def correr_retenidas(
     destino = cfg.model_copy(update={"nombre": f"{cfg.nombre}_retenidas"})
     _exigir_limpio(destino, list(semillas), raiz, rehacer=rehacer, verboso=verboso)
     usa = usa_memoria(cfg.condicion)
-    mem = Memoria.de_experimento(origen, raiz) if usa else None
+    Clase = MemoriaV2 if cfg.condicion == CONDICION_PATRON else Memoria
+    mem = Clase.de_experimento(origen, raiz) if usa else None
     filas: list[MetricasEpisodio] = []
 
     with (mem if mem is not None else nullcontext()):
@@ -624,9 +699,12 @@ def correr_retenidas(
         if verboso and usa:
             print(f"memoria de {origen} · semillas de entrenamiento {fuente}", flush=True)
         for semilla in semillas:
+            ClaseRec = (
+                RecuperadorDeLecciones if cfg.condicion == CONDICION_PATRON else Recuperador
+            )
             rec = (
-                Recuperador(mem, cfg.condicion, semilla, semillas_fuente=fuente,
-                            embeber=embeber, reordenar=reordenar)
+                ClaseRec(mem, cfg.condicion, semilla, semillas_fuente=fuente,
+                         embeber=embeber, reordenar=reordenar)
                 if mem is not None else None
             )
             try:

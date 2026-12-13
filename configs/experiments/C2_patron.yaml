@@ -1,0 +1,61 @@
+# Condicion C2 (fase 4b): la leccion es un patron, y solo entra si discrimina.
+#
+# Es C con el cuello de botella cambiado. La fase 4 dejo medido que el defensor sabe
+# aplicar una buena leccion -la prueba del techo bajo la deteccion a 3,83 turnos, a 1,8 del
+# piso del entorno- y que lo que fallaba era la leccion: 32 de 60 tenian forma si-entonces
+# con un solo tipo de alerta como antecedente, y como en 59 de 60 episodios aparecen los
+# seis tipos, el antecedente era siempre verdadero.
+#
+# Aqui la leccion es una cadena de 1 a 3 alertas con tipo, subred y ventana de turnos, y se
+# MIDE contra las alertas del propio episodio antes de guardarse: tiene que acertar al menos
+# una vez sobre un host que si estaba comprometido, acertar mas que fallar, y acertar al
+# menos el doble de lo que acertaria dispararse sobre cualquier host con alguna alerta. Lo
+# que no pasa la vara se descarta, con un reintento (memory/patron.py, memory/schema_v2.py).
+#
+# Otros dos cambios, los dos con una medicion detras:
+#
+# - Lo que se recupera es la señal, no la orden. `accion_sugerida` se guarda para poder
+#   analizarla y NO entra en el prompt; en la fase 4, 31 de aquellas 32 lecciones mandaban
+#   aislar y el defensor obedecia. `no_deja_de_vigilar` es obligatorio y si entra: con la
+#   leccion del oraculo, optima sobre el sigiloso, la deteccion del ruidoso paso de 6,0 a
+#   21,3 turnos y los hosts comprometidos de 1,5 a 4,5.
+# - El credito es de cuatro ejes contra el episodio 0 de la propia semilla, y se archiva lo
+#   que empeora CUALQUIERA de ellos. Un solo eje le habria dado la nota maxima a esa misma
+#   leccion del oraculo.
+#
+# Lo que NO cambia respecto a A, B y C: escenario, agresividad, version de prompt, modelo,
+# temperatura, los turnos de recuperacion, k y el tope de tokens del bloque. Si C2 separa,
+# la diferencia esta en la leccion.
+nombre: C2_patron
+condicion: memoria_con_patron
+descripcion: Defensor LLM cuya leccion es un patron medido contra el ruido del propio episodio.
+escenario: configs/scenarios/red_10_hosts.yaml
+agresividad: 1
+# Rejilla de la fase 4b: DOCE semillas y DOS episodios, al reves que la fase 4.
+#
+# El n de la prueba emparejada son las semillas, no los episodios: con 6 semillas el p
+# bilateral minimo es 0,031 y un solo empate lo sube a 0,0625, que fue exactamente lo que
+# paso en B contra C. Con 12 hay margen.
+#
+# Y mas episodios no compran nada: toda la señal de la memoria esta en el salto del
+# episodio 0 al 1. La curva de C fue 9,0 -> 13,2 15,7 14,8 11,0 12,8 19,3 10,7 10,3 12,0,
+# con pendiente de aprendizaje -0,015 turnos por episodio y p = 1,00. Los ocho ultimos
+# episodios de cada secuencia eran presupuesto sin señal.
+#
+# Las semillas 0 a 5 ya tienen episodio 0 corrido en A, B y C; como el episodio 0 se juega
+# sin memoria, su prompt es identico y la cache por hash lo sirve entero.
+semillas: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+# Dos: el que escribe la leccion y el que la lee. El episodio 0 es ademas la referencia
+# contra la que se mide el credito por ejes, porque es la unica foto de esa semilla sin
+# memoria dentro (la media movil de la fase 4 incluia episodios ya influidos por la misma
+# leccion que estaba juzgando: la leccion acababa siendo su propia vara).
+episodios_por_secuencia: 2
+# Se deja escrito aunque C2 no lo use: el credito de esta condicion es por ejes y los
+# nombra `store_v2.py`. Si alguien compara los YAML, que no parezca que falta.
+metrica_de_credito: falsos_positivos
+defensor:
+  tipo: llm
+  rol: defensor           # se resuelve en configs/modelos.yaml
+  version_prompt: defensor_v2
+  pensar: false           # razonar cuesta ~14x tokens de salida por la misma decision
+  temperatura: 0.0        # la decision tiene que depender de la semilla, no del muestreo

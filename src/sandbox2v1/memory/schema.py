@@ -114,6 +114,11 @@ CONTENIDO_MEMORIA: dict[str, str | None] = {
     "sin_memoria": None,                        # A: no se guarda ni se recupera nada
     "memoria_sin_reflexion": "resumen",         # B: el resumen crudo del episodio
     "memoria_con_reflexion": "reflexion",       # C: la reflexion validada
+    # C2, la fase 4b: el patron medido contra el ruido del propio episodio. Vive en
+    # `schema_v2.py` y `store_v2.py`, en tablas aparte, para que las corridas de las fases
+    # 3 y 4 se sigan leyendo igual. Esta entrada es lo unico que la v1 necesita saber de
+    # ella: que usa memoria y que lo que guarda no es ni un resumen ni una reflexion.
+    "memoria_con_patron": "patron",             # C2: la leccion con patron evaluable
 }
 
 

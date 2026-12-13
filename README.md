@@ -46,12 +46,27 @@ PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay \
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --config configs/experiments/A_sin_memoria.yaml \
     --tabla --comparar base_reglas --prueba                     # comparar sin correr nada
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/C2_patron.yaml                 # fase 4b: lección como patrón medido
 ```
 
 En B y C la memoria se acumula **dentro** de cada semilla: una semilla es una secuencia de
 episodios en orden, y al pasar a la siguiente se empieza de cero. Los archivos pasan a
 llamarse `ep_0007_00.jsonl`, `ep_0007_01.jsonl`… y cada uno lleva su propia reflexión y lo
 que recuperó. Una secuencia de 10 episodios de C son unos 450.000 tokens.
+
+**La cuarta condición, C2 (fase 4b).** `configs/experiments/C2_patron.yaml` es C con el cuello
+de botella cambiado. La fase 4 midió que el defensor sabe aplicar una buena lección —con una
+escrita a mano detecta en 3,83 turnos, a 1,8 del piso del entorno— y que lo que fallaba era la
+lección: en 59 de 60 episodios aparecen los seis tipos de alerta, así que una regla «si aparece
+ALERTA_X» tiene el antecedente siempre verdadero. En C2 la lección es una cadena de 1 a 3 alertas
+con tipo, subred y ventana de turnos, y **se mide contra las alertas del propio episodio antes de
+guardarse**: si no acierta sobre hosts realmente comprometidos, y no supera por el doble a un
+patrón que se dispare sobre cualquier host con alguna alerta, se descarta. Además se recupera la
+señal y no la orden (`accion_sugerida` se guarda pero no entra al prompt) y el crédito se mide en
+cuatro ejes contra el episodio 0 de la propia semilla, archivando lo que empeora cualquiera de
+ellos. Escenario, atacantes, modelo y presupuesto de recuperación son los mismos que en A, B y C.
+Está construida y probada con dobles, pero **todavía no se ha corrido**.
 
 Una corrida de 20 semillas dura horas y va en serie. Lánzala con `caffeinate -i`: si el Mac
 se suspende, el proceso se para sin dar error y el hueco en `runs/` parece un fallo del
@@ -164,6 +179,7 @@ los atacantes importe un cliente de red. El único que habla con el exterior es 
 | 2 | Línea base: defensor LLM sin memoria y métricas | **terminada** (8-dic-2026): reglas 60% contra LLM 90% sobre 20 semillas, 0 errores de formato, 91 pruebas pasan |
 | 3 | Bucle de reflexión y memoria (A/B/C) | **terminada** (9-dic-2026): 10 episodios de C en la semilla 3, 10 reflexiones válidas al primer intento, 6 lecciones tras deduplicar, 208 pruebas pasan |
 | 4 | Evaluación: B y C en 6 semillas × 10 episodios, A reusada de la fase 2 | **corrida y cerrada** (10-dic-2026): 180 episodios nuevos (C recorrida tras arreglar el contador de crédito), 0 errores de JSON, 8,6 M de tokens. El resultado va en contra de la hipótesis: la memoria no mejora la detección y la reflexión dispara el triple de falsas alarmas que la memoria cruda. La prueba del techo muestra que el cuello de botella es la reflexión, no el defensor: con una lección escrita a mano el mismo defensor detecta en 3,83 turnos. Todo en [`docs/resultados.md`](docs/resultados.md) |
+| 4b | Segunda vuelta de la reflexión: la lección es un patrón medido (C2) | **construida, sin correr** (12-dic-2026): la lección pasa a ser una cadena de 1 a 3 alertas que se mide contra el ruido del propio episodio antes de guardarse; se recupera la señal y no la orden; el crédito es de cuatro ejes contra el episodio 0. Rejilla nueva: 12 semillas × 2 episodios (~0,8 M de tokens, sin lanzar). 343 pruebas pasan |
 | 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |
 
 ## Configuración
