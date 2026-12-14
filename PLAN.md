@@ -201,7 +201,7 @@ El diagnóstico, con los números en `docs/resultados.md`:
 
 1. Cambiar un atacante guionizado por un atacante LLM (minimax-m3.1-flash o nemotron-3.5-lightning-30b-a3b) que elige del mismo catálogo cerrado.
 2. Darle a ese atacante su propia reflexión, para estudiar la carrera entre atacante y defensor.
-3. Escribir `docs/fase2_docker.md` con el diseño del mini cyber range en Docker Compose, sin construirlo todavía.
+3. ~~Escribir `docs/fase2_docker.md` con el diseño del mini cyber range en Docker Compose, sin construirlo todavía.~~ **Hecho el 14-dic-2026**, y el documento recomienda no construirlo: la pregunta ya está contestada en el simulador, el recolector de logs movería el cuello de botella al sitio equivocado (un mal resultado no se podría atribuir) y un episodio en contenedores no sería comparable con los 226 ya medidos. La pregunta que sí justificaría un range —cuánta precisión de clasificación hace falta para que una lección abstracta siga sirviendo— sale más barata metiéndole ruido controlado a `observation.py`.
 
 **Terminado cuando:** hay al menos una secuencia de episodios con atacante LLM y una comparación cualitativa contra el atacante guionizado.
 
