@@ -258,6 +258,18 @@ class Discriminacion:
     hosts_del_perfil: int
     hosts_acertados: list[str] = field(default_factory=list)
     hosts_fallados: list[str] = field(default_factory=list)
+    #: El mismo recuento, pero solo dentro del AMBITO del patron: los hosts de las subredes
+    #: que el patron nombra. `None` cuando no nombra ninguna, y entonces el ambito es la red
+    #: entera y estos dos no aportan nada sobre los de arriba.
+    #:
+    #: Existen porque `docs/sonda_vara.py` midio, sobre los 120 episodios ya corridos, que
+    #: la forma mas facil de pasar la vara era un patron de UN eslabon con la subred puesta:
+    #: "ALERTA_SESION_REMOTA en usuarios" pasaba en 42 de 60 episodios de C. El sigiloso
+    #: trabaja sobre todo en `usuarios`, asi que nombrar esa subred sube la precision de
+    #: 0,20 a 0,33-0,40 sin decir nada del atacante: es el mapa fijo del escenario, que es
+    #: el mismo en todas las semillas. Comparar contra la vara global le regalaba ese salto.
+    hosts_con_alerta_ambito: int | None = None
+    hosts_del_perfil_ambito: int | None = None
 
     @property
     def precision(self) -> float:
@@ -277,8 +289,23 @@ class Discriminacion:
 
         Es la vara con la que hay que comparar: un patron que no la supera no aporta
         informacion sobre el episodio, solo repite que hubo alertas.
+
+        Se mide **dentro del ambito del patron**, no sobre la red entera. Si el patron
+        nombra una subred, la pregunta deja de ser "¿mejora sobre disparar en cualquier
+        sitio?" y pasa a ser "¿mejora sobre disparar en toda esa subred?", que es la unica
+        que distingue haber aprendido algo del atacante de haber aprendido donde vive.
         """
-        return self.hosts_del_perfil / self.hosts_con_alerta if self.hosts_con_alerta else 0.0
+        con_alerta = (
+            self.hosts_con_alerta
+            if self.hosts_con_alerta_ambito is None
+            else self.hosts_con_alerta_ambito
+        )
+        del_perfil = (
+            self.hosts_del_perfil
+            if self.hosts_del_perfil_ambito is None
+            else self.hosts_del_perfil_ambito
+        )
+        return del_perfil / con_alerta if con_alerta else 0.0
 
     @property
     def adelanto(self) -> int | None:
@@ -299,6 +326,14 @@ class Discriminacion:
             and self.supera_lo_trivial
         )
 
+    def _donde_trivial(self) -> str:
+        """Donde se midio la vara trivial, para decirselo al modelo con sus palabras."""
+        return (
+            "en las mismas subredes que nombra tu patron"
+            if self.hosts_con_alerta_ambito is not None
+            else "en cualquier subred"
+        )
+
     def motivo(self) -> str | None:
         """Por que no discrimina, en la frase que se le devuelve al modelo. None si pasa."""
         if self.discrimina:
@@ -315,8 +350,12 @@ class Discriminacion:
                 f"atacante {self.perfil} comprometio ({', '.join(self.hosts_fallados) or '-'}): "
                 "describe el ruido de fondo, no al atacante"
             )
+        # "Fija la subred" se cayo a proposito: desde que la vara trivial se mide dentro
+        # del ambito del patron, acotar la subred mueve tambien la vara, asi que ya no es
+        # una salida. Lo que queda es describir el comportamiento, no el sitio.
         cola = (
-            "Acota el patron: anade un eslabon, fija la subred o cierra la ventana de turnos"
+            "Acota el patron por lo que HIZO el atacante, no por donde vive: anade un "
+            "eslabon o cierra la ventana de turnos"
         )
         de_mas = ", ".join(self.hosts_fallados) or "-"
         if self.precision < MIN_PRECISION:
@@ -328,7 +367,8 @@ class Discriminacion:
         return (
             f"tu patron acierta {self.aciertos} de {self.aciertos + self.fallos} "
             f"(precision {self.precision:.2f}), pero disparar sobre cualquier host que tuvo "
-            f"alguna alerta ya daria {self.precision_trivial:.2f}, asi que no aporta "
+            f"alguna alerta {self._donde_trivial()} ya daria {self.precision_trivial:.2f}, "
+            f"asi que no aporta "
             f"informacion sobre este episodio: hace falta al menos "
             f"{MIN_FACTOR_TRIVIAL * self.precision_trivial:.2f}. Se dispara de mas en: "
             f"{de_mas}. {cola}"
@@ -343,6 +383,10 @@ class Discriminacion:
             "precision": round(self.precision, 3),
             "cobertura": round(self.cobertura, 3),
             "precision_trivial": round(self.precision_trivial, 3),
+            "hosts_con_alerta": self.hosts_con_alerta,
+            "hosts_del_perfil": self.hosts_del_perfil,
+            "hosts_con_alerta_ambito": self.hosts_con_alerta_ambito,
+            "hosts_del_perfil_ambito": self.hosts_del_perfil_ambito,
             "primer_disparo": self.primer_disparo,
             "turno_deteccion_real": self.turno_deteccion_real,
             "adelanto": self.adelanto,
@@ -380,6 +424,18 @@ def evaluar(
     del_perfil = {h for h, q in comprometidos_por.items() if es_del_perfil(q)}
     comprometidos = {h for h, q in comprometidos_por.items() if q}
 
+    # El ambito del patron: si nombra subredes, la vara trivial se mide solo ahi dentro.
+    # Con `cualquiera` en todos los eslabones el ambito es la red entera y los dos
+    # recuentos de ambito se quedan en None, que es el comportamiento de siempre.
+    ambito = patron.subredes
+    con_alerta_ambito = del_perfil_ambito = None
+    if ambito:
+        hosts_del_ambito = {
+            str(a.get("host", "?")) for a in orden if a.get("subred") in ambito
+        }
+        con_alerta_ambito = len(hosts_del_ambito)
+        del_perfil_ambito = len(del_perfil & hosts_del_ambito)
+
     ds = disparos(patron, orden)
     acertados = sorted(d.host for d in ds if d.host in del_perfil)
     # Un disparo sobre un host comprometido por el OTRO atacante no es un acierto, pero
@@ -398,4 +454,6 @@ def evaluar(
         hosts_del_perfil=len(del_perfil),
         hosts_acertados=acertados,
         hosts_fallados=fallados,
+        hosts_con_alerta_ambito=con_alerta_ambito,
+        hosts_del_perfil_ambito=del_perfil_ambito,
     )

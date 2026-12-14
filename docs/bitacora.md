@@ -760,3 +760,48 @@ se escribe en los cuatro ejes contra el episodio 0 y no contra el propio episodi
 
 Los artefactos de la v1 quedan intactos: `schema.py`, `reflect.py`, `store.py` y `retrieve.py`
 siguen donde estaban, así que las corridas de la fase 4 se leen igual que ayer.
+
+## 14-dic-2026 · La vara de la fase 4b, medida antes de gastar un token
+
+Antes de lanzar C2 había que contestar una pregunta que no necesita API: **¿la vara se puede
+cumplir?** Si en un episodio ningún patrón de 1 a 3 eslabones pasa la prueba de discriminación,
+esa semilla llega al episodio 1 con la memoria vacía haga lo que haga el modelo, y C2 degenera
+en A por el entorno, no por el defensor. `docs/sonda_vara.py` enumera un catálogo de patrones
+por episodio sobre los 120 episodios ya corridos de B y C y los evalúa con el código de la vara.
+
+**Sí se puede cumplir: en el 93% de los episodios de B y el 97% de los de C hay al menos un
+patrón que pasa** (mediana de 9 y 14 patrones por episodio). El riesgo de memoria vacía por
+culpa del entorno está acotado en un 3-7%; lo demás depende del modelo.
+
+**Pero el mismo sondeo encontró un agujero en la vara que yo había escrito.** Lo que pasaba más
+fácil no eran las cadenas: eran los patrones de **un solo eslabón con la subred puesta**.
+`ALERTA_SESION_REMOTA en usuarios` pasaba en 42 de los 60 episodios de C, y los de un eslabón
+pasaban más a menudo (23,1%) que las cadenas de dos (13,2%) o de tres (3,9%) — justo al revés de
+lo que predecía el rediseño. La causa, medida: de los 10 hosts, 4 están en `usuarios`, y el
+sigiloso comprometió ahí 79 de sus 120 hosts. Disparar sobre *cualquier* host de `usuarios` con
+alguna alerta ya da una precisión de 0,33-0,40, contra 0,20 en la red entera. Como la vara
+comparaba contra la precisión trivial **global**, nombrar la subred regalaba casi el factor 2
+que la vara exigía. Y `usuarios` es el mapa fijo del escenario, el mismo en las doce semillas:
+eso es memorizar la red, no aprender a detectar. Era el fallo de la fase 4 con otro disfraz —una
+constante disfrazada de regla— y lo habría cometido otra vez.
+
+**Arreglado: la precisión trivial se mide ahora dentro del ámbito del propio patrón.** Si el
+patrón nombra subredes, la pregunta deja de ser «¿mejora sobre disparar en cualquier sitio?» y
+pasa a ser «¿mejora sobre disparar en toda esa subred?». Con `cualquiera` en todos los eslabones
+el ámbito es la red entera y no cambia nada. La `Discriminacion` guarda los dos recuentos —el
+global y el del ámbito— para poder auditarlo después, el motivo que se le devuelve al modelo
+dice dónde se midió la vara, y la pista «fija la subred» desapareció del mensaje y del prompt,
+porque ya no es una salida. Tras el arreglo, los de un eslabón bajan a 20,9% y
+`SESION_REMOTA en usuarios` de 42 a 39 episodios: sigue pasando, y ahora pasa por el tipo de
+alerta, no por el nombre del sitio.
+
+**Y la cota superior de lo que C2 puede conseguir, también sin API.** Un patrón que pasa la vara
+en el episodio *i*, ¿sigue discriminando en el *i+1* de la misma semilla? En C, el **57,7%**
+sobrevive (860 de 1.491 sobre 54 pares consecutivos); en B, el 29,7%. La tasa base —qué fracción
+del catálogo entero pasa en el episodio *i+1*— es 8,4% y 5,2%, así que transferir vale **6,9× y
+5,7× la tasa base**. Los patrones llevan información de un episodio al siguiente: el mecanismo
+no está condenado de antemano, que era lo único que esta medición podía descartar.
+
+Tres números que costaron cero tokens y uno de ellos habría invalidado la corrida entera. 349
+pruebas en verde, 6 nuevas sobre la vara acotada, una de ellas (`test_con_la_vara_global_ese_
+mismo_patron_habria_entrado`) escrita justamente para fijar el caso que antes pasaba.

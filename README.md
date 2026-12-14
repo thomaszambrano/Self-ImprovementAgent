@@ -33,6 +33,9 @@ Las cifras de `docs/modelos_nvidia.md` se vuelven a medir con las sondas de la m
 .venv/bin/python docs/sonda_secuencial.py   # ritmo secuencial sostenido
 PYTHONPATH=src .venv/bin/python docs/sonda_calibracion.py 200   # calibración del entorno (sin red)
 PYTHONPATH=src .venv/bin/python docs/sonda_agresividad.py 200   # dificultad por nivel de atacante
+PYTHONPATH=src .venv/bin/python docs/sonda_vara.py              # ¿la vara de la fase 4b se puede cumplir?
+PYTHONPATH=src .venv/bin/python docs/sonda_vara.py \
+    --solo-transferencia                                        # ¿el patrón sirve en el episodio siguiente?
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.report       # informe gráfico -> runs/informe.html
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --config configs/experiments/base_reglas.yaml               # línea base sin LLM, no gasta API
@@ -67,6 +70,14 @@ señal y no la orden (`accion_sugerida` se guarda pero no entra al prompt) y el 
 cuatro ejes contra el episodio 0 de la propia semilla, archivando lo que empeora cualquiera de
 ellos. Escenario, atacantes, modelo y presupuesto de recuperación son los mismos que en A, B y C.
 Está construida y probada con dobles, pero **todavía no se ha corrido**.
+
+`docs/sonda_vara.py` contesta sin gastar API las dos preguntas que podían invalidar la
+corrida, sobre los 120 episodios que ya están en `runs/`: la vara se puede cumplir (hay algún
+patrón que pasa en el 93-97% de los episodios) y un patrón que pasa en un episodio sigue
+discriminando en el siguiente el 57,7% de las veces en C, 6,9× la tasa base. El mismo sondeo
+encontró un agujero: la forma más fácil de pasar la vara era nombrar la subred donde vive el
+atacante, que es el mapa fijo del escenario y no una lección. Por eso la precisión trivial se
+mide ahora **dentro del ámbito del propio patrón** (ver `docs/bitacora.md`, 14-dic-2026).
 
 Una corrida de 20 semillas dura horas y va en serie. Lánzala con `caffeinate -i`: si el Mac
 se suspende, el proceso se para sin dar error y el hueco en `runs/` parece un fallo del

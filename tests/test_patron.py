@@ -279,3 +279,112 @@ def test_un_patron_limpio_supera_lo_trivial_y_entra():
     p = Patron(eslabones=(Eslabon(tipo=PRIVILEGIO), Eslabon(tipo=ESCANEO)), separacion_max=3)
     d = evaluar(p, alertas, verdad, perfil="sigiloso")
     assert d.precision == 1.0 and d.supera_lo_trivial and d.discrimina
+
+
+# --- la vara trivial se mide dentro del ambito del patron ------------------------------
+#
+# Lo encontro `docs/sonda_vara.py` sobre los 120 episodios ya corridos, antes de gastar un
+# token en C2: la forma mas facil de pasar la vara era un patron de UN eslabon con la
+# subred puesta. "ALERTA_SESION_REMOTA en usuarios" pasaba en 42 de 60 episodios de C,
+# porque el sigiloso trabaja sobre todo en `usuarios` y nombrar esa subred sube la
+# precision de 0,20 a 0,33-0,40 sin decir nada del atacante. `usuarios` es el mapa fijo del
+# escenario, el mismo en todas las semillas: eso es memorizar la red, no aprender a
+# detectar. Comparar contra la vara GLOBAL le regalaba ese salto.
+
+
+def _red_con_dos_subredes() -> tuple[list[dict], dict[str, list[str]]]:
+    """Seis hosts con alerta: los dos de `usuarios` son del sigiloso, los cuatro de
+    `servidores` no son de nadie. Asi la vara global (2/6 = 0,33) y la de ambito
+    (2/2 = 1,00) se separan todo lo posible."""
+    alertas = [
+        al(1, ESCANEO, "pc-01", "usuarios"),
+        al(2, PRIVILEGIO, "pc-01", "usuarios"),
+        al(1, ESCANEO, "pc-02", "usuarios"),
+        al(2, PRIVILEGIO, "pc-02", "usuarios"),
+        al(1, ESCANEO, "srv-01", "servidores"),
+        al(1, ESCANEO, "srv-02", "servidores"),
+        al(1, ESCANEO, "srv-03", "servidores"),
+        al(1, ESCANEO, "srv-04", "servidores"),
+    ]
+    return alertas, {"pc-01": ["sigiloso"], "pc-02": ["sigiloso"]}
+
+
+def test_nombrar_la_subred_mueve_tambien_la_vara_y_no_regala_nada():
+    """Un patron que cubre su subred entera no supera a disparar sobre esa subred entera."""
+    alertas, verdad = _red_con_dos_subredes()
+    p = Patron(eslabones=(Eslabon(tipo=ESCANEO, subred="usuarios"),), separacion_max=0)
+    d = evaluar(p, alertas, verdad, perfil="sigiloso")
+
+    assert d.aciertos == 2 and d.fallos == 0 and d.precision == 1.0
+    assert d.hosts_con_alerta == 6, "la foto global sigue registrandose"
+    assert d.hosts_con_alerta_ambito == 2, "pero la vara se mide dentro de `usuarios`"
+    assert d.hosts_del_perfil_ambito == 2
+    assert d.precision_trivial == 1.0, "en `usuarios` todo host con alerta era del sigiloso"
+    assert not d.supera_lo_trivial
+    assert not d.discrimina, "nombrar la subred donde vive el atacante no es una leccion"
+
+
+def test_con_la_vara_global_ese_mismo_patron_habria_entrado():
+    """La prueba de que el arreglo cambia algo: es el caso que antes pasaba."""
+    alertas, verdad = _red_con_dos_subredes()
+    p = Patron(eslabones=(Eslabon(tipo=ESCANEO, subred="usuarios"),), separacion_max=0)
+    d = evaluar(p, alertas, verdad, perfil="sigiloso")
+    global_ = d.hosts_del_perfil / d.hosts_con_alerta
+    assert global_ == pytest.approx(2 / 6)
+    assert d.precision >= 2 * global_, "contra la vara global pasaba con holgura"
+    assert not d.discrimina, "contra la vara de su ambito, no"
+
+
+def test_sin_subred_el_ambito_es_la_red_entera_y_nada_cambia():
+    """Con `cualquiera` en todos los eslabones el comportamiento es el de siempre."""
+    alertas, verdad = _red_con_dos_subredes()
+    p = Patron(eslabones=(Eslabon(tipo=ESCANEO),), separacion_max=0)
+    d = evaluar(p, alertas, verdad, perfil="sigiloso")
+
+    assert d.hosts_con_alerta_ambito is None and d.hosts_del_perfil_ambito is None
+    assert d.precision_trivial == pytest.approx(2 / 6)
+    assert d.aciertos == 2 and d.fallos == 4, "se dispara en toda la red"
+
+
+def test_dentro_de_la_subred_el_comportamiento_todavia_puede_ganarse_la_vara():
+    """El arreglo no cierra la puerta: cierra el atajo.
+
+    Aqui `usuarios` tiene cuatro hosts con alerta y solo dos son del sigiloso, asi que la
+    vara de ambito es 0,50 y hace falta 1,00. La cadena escaneo->privilegio solo se cumple
+    en los dos del atacante, asi que entra: eso si es una leccion sobre lo que HIZO.
+    """
+    alertas, verdad = _red_con_dos_subredes()
+    alertas += [al(1, ESCANEO, "pc-03", "usuarios"), al(1, ESCANEO, "pc-04", "usuarios")]
+    p = Patron(
+        eslabones=(Eslabon(tipo=ESCANEO, subred="usuarios"), Eslabon(tipo=PRIVILEGIO)),
+        mismo_host=True, separacion_max=3,
+    )
+    d = evaluar(p, alertas, verdad, perfil="sigiloso")
+
+    assert d.hosts_con_alerta_ambito == 4 and d.hosts_del_perfil_ambito == 2
+    assert d.precision_trivial == 0.5
+    assert d.precision == 1.0 and d.discrimina
+
+
+def test_el_motivo_dice_donde_se_midio_la_vara():
+    """El modelo tiene que poder entender por que se le rechazo, o el reintento no sirve."""
+    alertas, verdad = _red_con_dos_subredes()
+    p = Patron(eslabones=(Eslabon(tipo=ESCANEO, subred="usuarios"),), separacion_max=0)
+    motivo = evaluar(p, alertas, verdad, perfil="sigiloso").motivo()
+    assert motivo and "las mismas subredes que nombra tu patron" in motivo
+    assert "fija la subred" not in motivo, "ya no es una salida: mueve tambien la vara"
+
+    # Sin subred, el mismo patron se cae antes, por precision, y ese mensaje no habla de
+    # ambitos: solo el de la vara trivial tiene que decir donde se midio.
+    sin = Patron(eslabones=(Eslabon(tipo=ESCANEO),), separacion_max=0)
+    m2 = evaluar(sin, alertas, verdad, perfil="sigiloso").motivo()
+    assert m2 and "precision 0.33" in m2 and "subredes que nombra" not in m2
+
+
+def test_el_json_lleva_los_dos_recuentos_para_poder_auditarlo():
+    alertas, verdad = _red_con_dos_subredes()
+    p = Patron(eslabones=(Eslabon(tipo=ESCANEO, subred="usuarios"),), separacion_max=0)
+    j = evaluar(p, alertas, verdad, perfil="sigiloso").a_json()
+    assert j["hosts_con_alerta"] == 6 and j["hosts_con_alerta_ambito"] == 2
+    assert j["hosts_del_perfil"] == 2 and j["hosts_del_perfil_ambito"] == 2
+    assert j["precision_trivial"] == 1.0 and j["discrimina"] is False

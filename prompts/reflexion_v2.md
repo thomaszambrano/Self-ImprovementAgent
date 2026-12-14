@@ -74,8 +74,14 @@ la subred, que es lo que se repite.
 Tu patrón se va a MEDIR contra las alertas de este episodio antes de guardarlo. Tiene que
 dispararse en al menos un host que estuviera comprometido por el atacante que nombras,
 acertar más veces de las que falla, y acertar al menos el doble de lo que acertaría un
-patrón que se disparase en cualquier host con alguna alerta. Si no lo consigue, se
-descarta. Un eslabón más, una subred fija o una ventana más corta es lo que lo salva.
+patrón que se disparase en cualquier host con alguna alerta **de las subredes que tu patrón
+nombra**. Si no lo consigue, se descarta.
+
+Esa última frase importa: acotar la subred no te regala nada, porque mueve también la vara
+contra la que te comparas. Si la subred es donde el atacante suele trabajar, decirlo no es
+una lección —es el mapa de la red, que no cambia— y el patrón tiene que ganarse la vara
+*dentro* de ella. Lo que lo salva es describir lo que el atacante **hizo**: un eslabón más
+que capture la progresión, o una ventana más corta que la ate en el tiempo.
 
 Reglas que tu respuesta debe cumplir:
 
