@@ -841,3 +841,48 @@ o si se corre algo y se olvida de reexportar, el CI lo dice. `--verificar` compa
 
 La corrida vieja de C con el contador roto se queda en el extracto a propósito: se descartó por
 un defecto conocido y escrito, no se borra.
+
+## 14-dic-2026 · El pre-vuelo de C2: el camino entero sobre datos reales, sin API
+
+Antes de gastar los ~0,86 M de tokens de la rejilla de C2 quedaba un hueco incómodo. Las doce
+pruebas de `tests/test_c2_runner.py` cubren el camino con un **doble** de `destilar`, así que
+`prompts/reflexion_v2.md` nunca se había renderizado contra un `informe_de_episodio` de verdad, y
+`schema_v2.validar()` nunca había corrido contra las alertas reales de un episodio desde dentro
+del runner. Todo lo que las pruebas garantizan es que las piezas encajan entre sí; nada decía que
+encajaran con el entorno.
+
+Había un riesgo concreto y no hipotético. `prompts/reflexion_v2.md` **no nombra las subredes de la
+red** a propósito, para que el archivo sobreviva a un escenario nuevo: le dice al modelo que las
+copie del informe. Si `informe_de_episodio` no las imprimiera, el modelo no podría escribir una
+`subred` válida y el mecanismo entero de subredes —incluido el agujero que acabo de tapar— estaría
+muerto antes de empezar. Las imprime: `reflect.py` las renderiza entre paréntesis detrás de cada
+grupo de alertas, y en el informe de verdad salen `servidores`, `usuarios` y `critica`.
+
+`docs/prevuelo_c2.py` corre el camino completo con el entorno real y solo las llamadas de red en
+falso. Para que haya camino feliz que inspeccionar, el doble hace de **modelo ideal**: enumera el
+catálogo de patrones del propio episodio (el mismo de `sonda_vara.py`) y propone el de mejor
+precisión que pase la vara. No mide lo que un modelo real escribirá —eso solo lo dice la corrida—
+sino que el camino feliz existe. En las tres semillas probadas (0, 1 y 11) se cumplen los seis
+sellos: el prompt se renderiza con las subredes dentro, `validar()` acepta a la primera, la
+lección llega a la tabla `lecciones`, el episodio 1 la recupera en los turnos 0, 3 y 10, entra en
+todos los prompts de ese episodio y en ninguno del 0, y el crédito se escribe en los cuatro ejes.
+
+Lo que encontró de paso, y que es la razón de que esto valiera la pena: el primer intento
+escribía la lección en el JSONL como válida y **no la guardaba en la base**. La causa estaba en mi
+propio doble de `embed` —firma equivocada, `embeber(modelo, textos)` llamado como si fuera
+`embeber(textos)`— pero el síntoma es del código: `_cerrar_episodio` guarda la lección solo si hay
+vector, y el `except Exception` que envuelve al embedding se traga el fallo. Con `verboso=True` lo
+dice; en una corrida silenciosa, una semilla entera podría pasar escribiendo lecciones válidas que
+nunca llegan a la memoria, y el único rastro sería un `recuperacion` con `candidatas: 0`. El
+pre-vuelo ahora mira la tabla, no el JSONL, que es la diferencia entre comprobar que la lección se
+escribió y comprobar que se guardó.
+
+Dos observaciones del pre-vuelo que no son defectos pero conviene anotar. Con un defensor de
+cartón el mejor patrón del catálogo fue siempre `ALERTA_ESCANEO_RED` de un solo eslabón, con
+precisión 1,00: coincide con lo que midió la sonda de la vara (los patrones de un eslabón siguen
+pasando el 20,9% de las veces tras tapar el agujero de la subred) y recuerda que la vara es un
+filtro de calidad mínima, no una garantía de que la lección sea buena. Y las subredes que el
+informe nombra son solo las que tuvieron alertas en ese episodio: en la semilla 0 no apareció
+`usuarios`, así que un patrón que la nombrara se habría caído por no cumplirse en ningún host. Es
+el comportamiento correcto —el modelo solo puede condicionar sobre lo que vio— pero significa que
+el vocabulario de subredes disponible cambia de episodio en episodio.

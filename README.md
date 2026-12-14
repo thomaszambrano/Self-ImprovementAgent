@@ -37,6 +37,7 @@ PYTHONPATH=src .venv/bin/python docs/sonda_agresividad.py 200   # dificultad por
 PYTHONPATH=src .venv/bin/python docs/sonda_vara.py              # ¿la vara de la fase 4b se puede cumplir?
 PYTHONPATH=src .venv/bin/python docs/sonda_vara.py \
     --solo-transferencia                                        # ¿el patrón sirve en el episodio siguiente?
+PYTHONPATH=src .venv/bin/python docs/prevuelo_c2.py             # el camino entero de C2 sobre el entorno real
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.report       # informe gráfico -> runs/informe.html
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.export       # extracto de runs/ -> docs/datos/ (tras cada corrida)
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
@@ -80,6 +81,13 @@ discriminando en el siguiente el 57,7% de las veces en C, 6,9× la tasa base. El
 encontró un agujero: la forma más fácil de pasar la vara era nombrar la subred donde vive el
 atacante, que es el mapa fijo del escenario y no una lección. Por eso la precisión trivial se
 mide ahora **dentro del ámbito del propio patrón** (ver `docs/bitacora.md`, 14-dic-2026).
+
+`docs/prevuelo_c2.py` corre el camino entero de C2 —entorno real, `destilar` real, solo las
+llamadas de red en falso— y comprueba los seis sellos que las pruebas con dobles no pueden
+comprobar: que el prompt de reflexión se renderice con las subredes dentro, que `validar()`
+acepte un patrón bueno contra las alertas reales, que la lección llegue a la tabla, que el
+episodio 1 la recupere, que la acción sugerida **no** entre al prompt y que el crédito se
+escriba en los cuatro ejes. Pasa en las tres semillas que prueba por defecto.
 
 Una corrida de 20 semillas dura horas y va en serie. Lánzala con `caffeinate -i`: si el Mac
 se suspende, el proceso se para sin dar error y el hueco en `runs/` parece un fallo del
