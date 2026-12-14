@@ -23,6 +23,7 @@ comandos reales ni tráfico fuera del simulador.
 | [`docs/modelos_nvidia.md`](docs/modelos_nvidia.md) | Qué modelos se pueden llamar y los límites reales, medidos |
 | [`docs/resultados.md`](docs/resultados.md) | **Los resultados de la fase 4**: la tabla A/B/C, la prueba emparejada, la prueba del techo y qué salió |
 | [`docs/bitacora.md`](docs/bitacora.md) | Qué se hizo, qué se decidió y qué se rompió, por semana |
+| [`docs/datos/episodios.csv`](docs/datos/episodios.csv) | **Una fila por episodio corrido**: el respaldo de las cifras, porque `runs/` no está en git |
 | [`CLAUDE.md`](CLAUDE.md) | Convenciones de trabajo |
 
 Las cifras de `docs/modelos_nvidia.md` se vuelven a medir con las sondas de la misma carpeta:
@@ -37,6 +38,7 @@ PYTHONPATH=src .venv/bin/python docs/sonda_vara.py              # ¿la vara de l
 PYTHONPATH=src .venv/bin/python docs/sonda_vara.py \
     --solo-transferencia                                        # ¿el patrón sirve en el episodio siguiente?
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.report       # informe gráfico -> runs/informe.html
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.export       # extracto de runs/ -> docs/datos/ (tras cada corrida)
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
     --config configs/experiments/base_reglas.yaml               # línea base sin LLM, no gasta API
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
@@ -142,6 +144,22 @@ PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
 
 Los episodios grabados antes de la fase 2 no llevan la foto por turno; el visor los abre
 igual, con un aviso, y dibuja las acciones sin el estado.
+
+## Los datos
+
+`runs/` está en `.gitignore` —son gigas de JSONL— y vive solo en el portátil donde se corrió.
+Para que las cifras no dependan de ese disco, `docs/datos/episodios.csv` lleva **una fila por
+episodio** con todos los campos de su línea `metricas`, y `docs/datos/MANIFIESTO.md` el sha256
+de cada JSONL del que salió. Con el CSV se rehacen las tablas y las pruebas del protocolo sin
+`runs/` y sin llamar a ningún modelo:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.export             # reescribirlo tras correr
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.export --verificar  # ¿sigue al día?
+```
+
+`tests/test_export.py` comprueba que las medias publicadas en `docs/resultados.md` salen del
+CSV commiteado, así que si el documento y los datos dejan de coincidir, el CI lo dice.
 
 ## Instalar
 

@@ -805,3 +805,39 @@ no está condenado de antemano, que era lo único que esta medición podía desc
 Tres números que costaron cero tokens y uno de ellos habría invalidado la corrida entera. 349
 pruebas en verde, 6 nuevas sobre la vara acotada, una de ellas (`test_con_la_vara_global_ese_
 mismo_patron_habria_entrado`) escrita justamente para fijar el caso que antes pasaba.
+
+## 14-dic-2026 · El respaldo que faltaba: `runs/` fuera de git, las cifras dentro
+
+`runs/` está en `.gitignore` —son gigas de JSONL— y existe solo en este portátil. Dentro hay
+226 episodios y 12,2 M de tokens de API que no se van a volver a gastar, y de ahí sale cada
+número de `docs/resultados.md`. Si el disco se pierde, la regla de CLAUDE.md —«toda cifra sale
+de un JSONL en `runs/`»— pasa a ser incomprobable.
+
+`src/sandbox2v1/eval/export.py` escribe dos archivos que sí se commitean, y ocupan 64 KB:
+`docs/datos/episodios.csv`, una fila por episodio con todos los campos de su línea `metricas`,
+y `docs/datos/MANIFIESTO.md`, con el sha256 de cada JSONL del que salió. El hash es lo que lo
+hace auditable: demuestra de qué archivo viene cada fila. No deriva nada —censurar en el tope,
+resumir y comparar siguen en `metrics.py` y `stats.py`—, así que el CSV es dato crudo y las
+decisiones de análisis siguen siendo discutibles por separado. En el CSV el vacío significa
+«nunca se detectó», que no es lo mismo que el tope del protocolo: guardar 40 habría hecho
+imposible distinguir después un 40 real de un nunca.
+
+La comprobación de que sirve: recalculando la métrica principal **solo desde el CSV** salen
+16,63 turnos en B, 12,88 en C y 3,83 en la prueba del techo, las tres cifras que publica
+`docs/resultados.md`. Y eso dejó de ser una comprobación manual: `tests/test_export.py` la hace
+en cada push, junto con la rejilla de la fase 4 (6 semillas × 10 episodios en B y C) y que la
+línea base por reglas siga sin gastar un token. Si alguien edita una media en la documentación,
+o si se corre algo y se olvida de reexportar, el CI lo dice. `--verificar` compara el CSV contra
+`runs/` cuando el directorio está delante.
+
+| Experimento | Episodios | Semillas | Tokens |
+| --- | --- | --- | --- |
+| `A_sin_memoria` | 20 | 0-19 | 905.355 |
+| `B_memoria_cruda` | 60 | 0-5 | 4.145.178 |
+| `C_reflexion` | 60 | 0-5 | 3.432.288 |
+| `C_reflexion_v1_contador_roto` | 60 | 0-5 | 3.349.381 |
+| `base_reglas` | 20 | 0-19 | 0 |
+| `techo_oraculo` | 6 | 0-5 | 406.788 |
+
+La corrida vieja de C con el contador roto se queda en el extracto a propósito: se descartó por
+un defecto conocido y escrito, no se borra.
