@@ -24,6 +24,7 @@ comandos reales ni tráfico fuera del simulador.
 | [`docs/resultados.md`](docs/resultados.md) | **Los resultados de la fase 4**: la tabla A/B/C, la prueba emparejada, la prueba del techo y qué salió |
 | [`docs/bitacora.md`](docs/bitacora.md) | Qué se hizo, qué se decidió y qué se rompió, por semana |
 | [`docs/datos/episodios.csv`](docs/datos/episodios.csv) | **Una fila por episodio corrido**: el respaldo de las cifras, porque `runs/` no está en git |
+| [`docs/fase2_docker.md`](docs/fase2_docker.md) | El mini cyber range en Docker: **diseño, sin construir**, y por qué no conviene construirlo todavía |
 | [`CLAUDE.md`](CLAUDE.md) | Convenciones de trabajo |
 
 Las cifras de `docs/modelos_nvidia.md` se vuelven a medir con las sondas de la misma carpeta:
