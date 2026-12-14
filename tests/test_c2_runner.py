@@ -320,3 +320,27 @@ def test_el_numero_de_episodios_manda_sobre_todo_lo_demas(tmp_path, episodios):
     filas = correr(cfg, raiz=tmp_path, dest=dest)
     assert len(filas) == episodios
     assert len(dest.llamadas) == episodios
+
+
+def test_si_el_embedding_falla_la_leccion_se_pierde_y_el_aviso_sale_igual(tmp_path, capsys):
+    """El modo de fallo silencioso que encontro `docs/prevuelo_c2.py`.
+
+    Sin vector no hay nada que guardar, asi que la leccion se cae entera aunque sea valida:
+    el JSONL la deja escrita como `valida: true` y la base se queda sin ella. El aviso tiene
+    que salir **aunque `verboso` sea falso**, que es como corre una secuencia larga; si no,
+    el unico rastro seria un `recuperacion` con `candidatas: 0` en el episodio siguiente.
+    """
+    def embeber_roto(*a, **k):
+        raise RuntimeError("502 del proveedor")
+
+    cfg = una_config(episodios=2)
+    correr(cfg, raiz=tmp_path, emb=embeber_roto)
+
+    ll = lineas(ruta_episodio(cfg.nombre, SEMILLA, tmp_path, 0), "leccion")
+    assert ll[0]["valida"] is True, "la leccion si era valida: el problema es el embedding"
+    with MemoriaV2.de_experimento(cfg.nombre, tmp_path) as mem:
+        assert mem.lecciones(CONDICION_PATRON, SEMILLA) == [], "sin vector no se guarda"
+
+    aviso = capsys.readouterr().err
+    assert "AVISO" in aviso and "la leccion se pierde" in aviso
+    assert "502 del proveedor" in aviso, "el motivo tiene que viajar en el aviso"

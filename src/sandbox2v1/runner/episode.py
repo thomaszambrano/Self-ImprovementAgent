@@ -23,6 +23,7 @@ import argparse
 import json
 import signal
 import subprocess
+import sys
 import time
 import webbrowser
 from contextlib import contextmanager, nullcontext
@@ -437,8 +438,18 @@ def _cerrar_episodio(
         except Exception as e:  # noqa: BLE001
             # Sin vector no se puede recuperar, pero la ficha del episodio si se guarda:
             # la curva de mejora y la media movil no dependen del embedding.
-            if verboso:
-                print(f"    embedding fallido: {type(e).__name__}: {e}"[:200], flush=True)
+            #
+            # El aviso sale aunque `verboso` sea falso, y es deliberado: si habia una
+            # leccion o una reflexion valida, este fallo la tira entera. El JSONL la deja
+            # escrita como valida y la base se queda sin ella, asi que el unico rastro
+            # seria un `recuperacion` con `candidatas: 0` en el episodio siguiente. Lo
+            # encontro `docs/prevuelo_c2.py`; callarlo cuesta una semilla.
+            print(
+                f"    AVISO: embedding fallido, {'la leccion se pierde' if (leccion is not None or reflexion is not None) else 'sin recuperacion'}"
+                f": {type(e).__name__}: {e}"[:300],
+                file=sys.stderr,
+                flush=True,
+            )
 
     try:
         relativa = str(ep.ruta.relative_to(ep.ruta.parents[1]))
