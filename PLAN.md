@@ -193,6 +193,8 @@ El diagnóstico, con los números en `docs/resultados.md`:
 
 **Terminado cuando:** existe la tabla A contra C-v2 con 12 o más semillas, con la tasa de rechazo de lecciones al lado, y `docs/resultados.md` dice si el patrón evaluable separa o no.
 
+**Resultado, 15-dic-2026: corrida y cerrada.** 12 semillas × 2 episodios, 24 episodios, 253 k tokens de API de verdad. **No separa.** C2 contra A, emparejado por semilla: detección 9,29 contra 7,92 (p = 0,500), falsos positivos 6,50 contra 7,00 (p = 1,000), hosts 1,50 contra 1,25 (p = 0,500). Dentro de C2, episodio 0 contra episodio 1: 7,92 → 10,67 (p = 0,500). Esta vez la rejilla sí podía detectar un efecto: el p mínimo es 0,0005. Tasa de rechazo de lecciones: 4 válidas de 24 episodios (83 %), 4 de 44 llamadas (91 %), 2 de los 12 episodios 0 (83 %). El riesgo principal de esta fase es exactamente lo que pasó: 10 de las 12 semillas llegaron al episodio 1 con la memoria vacía, su prompt salió idéntico al del episodio 0 y la caché por hash les devolvió la traza entera — el episodio 0 de C2 **es** A byte a byte en las 12 semillas, y una prueba lo fija columna a columna desde el CSV. El hallazgo que deja: existe un patrón que pasa la vara en el 93-97 % de los episodios (`docs/sonda_vara.py`) y el modelo da con uno el 9 % de las veces. El cuello de botella no es el defensor ni el filtro: es **escribir** la lección. Detalle en `docs/resultados.md`, sección 10.
+
 **Riesgo principal:** que el modelo no encuentre ningún patrón que pase la vara y la tasa de rechazo se coma el experimento. Se lee en `motivo` de la línea `leccion` del JSONL sin gastar una llamada extra, porque la medición del patrón rechazado se guarda igual.
 
 ### Fase 5. Extensión (semanas 13 y 14, opcional)
