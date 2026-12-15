@@ -36,6 +36,8 @@ uv pip install -e ".[dev]"`:
 
 ```bash
 # 1. Las 364 pruebas, sin red y sin clave
+#    (en un clon limpio salen 363 passed, 1 skipped: la que se salta compara el CSV
+#     contra los JSONL de runs/, y runs/ no viaja en el repositorio)
 .venv/bin/python -m pytest
 
 # 2. 20 episodios completos contra un defensor por reglas: medio segundo, cero tokens
