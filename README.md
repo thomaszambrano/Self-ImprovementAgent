@@ -263,8 +263,9 @@ reglas que se corre al vuelo, que no gasta API y es determinista por semilla. No
 solo existe en un portátil, y no llama a ningún modelo.
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.sitio   # escribe sitio/, 7 páginas, 285 KB
-cd sitio && vercel deploy --prod                           # publicar (requiere la cuenta)
+# Siempre los dos juntos: desplegar sin reconstruir publica una version vieja, y eso ya paso
+# una vez (la pagina decía que salía de runs/ después de que el código dejara de leer runs/).
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.sitio && (cd sitio && vercel deploy --prod)
 ```
 
 `tests/test_sitio.py` recalcula las cifras de la portada desde el CSV y falla si el HTML dice
