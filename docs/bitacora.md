@@ -886,3 +886,53 @@ informe nombra son solo las que tuvieron alertas en ese episodio: en la semilla 
 `usuarios`, así que un patrón que la nombrara se habría caído por no cumplirse en ningún host. Es
 el comportamiento correcto —el modelo solo puede condicionar sobre lo que vio— pero significa que
 el vocabulario de subredes disponible cambia de episodio en episodio.
+
+## 15-dic-2026 · El proyecto deja de ser un repositorio y pasa a ser una página
+
+**Hecho**
+
+- Verificado el arranque rápido del README **clonando el repositorio público de cero**, que es la
+  única forma honesta de saber qué ve alguien que llega: los cuatro pasos corren. Lo único que
+  mentía era el conteo de pruebas —en este portátil pasan todas, en un clon una se salta sola
+  porque compara el CSV contra `runs/`—, y ahora el README lo dice en el propio bloque de
+  comandos.
+- `eval/sitio.py`: genera el sitio público entero, siete páginas y 285 KB. Portada con el
+  resultado y el bucle dibujado, tabla del estudio, informe gráfico y los cuatro episodios de
+  ejemplo navegables turno a turno.
+- Publicado en **https://sandbox-2v1.vercel.app**. Comprobado sin sesión: las siete páginas
+  responden 200 y no hay muro de autenticación.
+- `tests/test_sitio.py`, 8 pruebas. 372 en total.
+- `docs/datos/agresividad_200.json`: la sonda de dificultad de la fase 1 entra al repositorio,
+  que era la única pieza del informe gráfico que seguía viviendo solo en `runs/`.
+
+**Decidido**
+
+- **El sitio se construye solo con lo que viaja en el repositorio.** Es la restricción que
+  gobierna el módulo entero: `docs/datos/episodios.csv`, los cuatro JSONL de ejemplo,
+  `agresividad_200.json`, y un episodio con el defensor por reglas corrido al vuelo —que no
+  gasta API y es determinista por semilla—. No lee `runs/` y no llama a ningún modelo. La razón
+  no es comodidad: si la página publicada pudiera dibujar algo que sale de un disco al que nadie
+  más tiene acceso, nadie podría comprobarla. Así, cualquiera que clone reconstruye la misma
+  página con un comando.
+- **Las cifras de la portada se vuelven a calcular en una prueba.** `test_sitio.py` llama a
+  `resumen()` y a `comparar()` sobre el CSV y busca el resultado en el HTML. Si alguien escribe a
+  mano un número más favorable en la página, el CI lo tumba. Era lo que faltaba para que publicar
+  no fuera un riesgo: el escaparate no puede adelantar lo que los datos no dicen.
+- La portada abre con **el resultado negativo**, no con la arquitectura. La reflexión no detectó
+  antes (12,88 contra 16,63, p = 0,219) y disparó el triple de falsas alarmas. Lo que se cuenta
+  como hallazgo es el diagnóstico: con una lección sembrada a mano la detección baja a 3,83
+  turnos, así que el defensor sí sabe usarla y el cuello de botella es escribirla. Esconder el
+  signo del resultado para que la página luzca mejor habría sido mentir, y además el hallazgo
+  interesante es justamente ese.
+- Vercel y no GitHub Pages: GitHub sirve el HTML del repositorio como código fuente, así que el
+  visor y el informe se verían como una pared de etiquetas. Lo que se despliega es la carpeta ya
+  construida; `sitio/` y `.vercel/` están en `.gitignore` porque son salida, no fuente.
+- Las tildes. El resto del repositorio escribe los comentarios sin ellas y eso se queda como
+  está, pero el texto que lee un visitante va acentuado: es lo único del proyecto que alguien va
+  a leer sin haberlo pedido.
+
+**Pendiente**
+
+- Tras cualquier corrida nueva hay que reexportar el CSV **y volver a desplegar**, o la página se
+  queda vieja sin avisar. No hay nada automático que lo vigile.
+- C2 sigue construida, pre-volada y sin correr, esperando una palabra.

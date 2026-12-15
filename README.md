@@ -2,6 +2,9 @@
 
 [![pruebas](https://github.com/thomaszambrano/Self-ImprovementAgent/actions/workflows/pruebas.yml/badge.svg)](https://github.com/thomaszambrano/Self-ImprovementAgent/actions/workflows/pruebas.yml)
 
+**[Ver el proyecto funcionando → sandbox-2v1.vercel.app](https://sandbox-2v1.vercel.app)** · el resultado, las tablas y cuatro episodios reales que se reproducen turno a turno en
+el navegador, sin instalar nada.
+
 Sandbox académico y defensivo: **2 atacantes guionizados** (sigiloso y ruidoso) contra
 **1 defensor LLM** en una red simulada de ~10 hosts. Tras cada episodio el defensor escribe una
 reflexión, la guarda en memoria y la recupera en el siguiente.
@@ -35,8 +38,8 @@ La mayor parte del proyecto corre sin llamar a ningún modelo. Tras `uv venv --p
 uv pip install -e ".[dev]"`:
 
 ```bash
-# 1. Las 364 pruebas, sin red y sin clave
-#    (en un clon limpio salen 363 passed, 1 skipped: la que se salta compara el CSV
+# 1. Las 372 pruebas, sin red y sin clave
+#    (en un clon limpio salen 371 passed, 1 skipped: la que se salta compara el CSV
 #     contra los JSONL de runs/, y runs/ no viaja en el repositorio)
 .venv/bin/python -m pytest
 
@@ -52,6 +55,9 @@ PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
 # 4. Un episodio real del defensor LLM, turno a turno, en el navegador
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay \
     docs/datos/episodios_ejemplo/C_reflexion/ep_0000_01.jsonl
+
+# 5. El sitio publico entero, el mismo que esta en sandbox-2v1.vercel.app
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.sitio
 ```
 
 El paso 3 merece una nota, porque es la parte de la que más orgulloso estoy del montaje: `runs/`
@@ -64,6 +70,14 @@ El paso 4 abre el episodio 1 de la semilla 0 de la condición C: se ve la lecci�
 escribió al final del episodio 0, recuperada e inyectada en su prompt, y lo que decidió en cada
 turno. Hay cuatro episodios de ejemplo en
 [`docs/datos/episodios_ejemplo/`](docs/datos/episodios_ejemplo).
+
+El paso 5 escribe `sitio/` con siete páginas y 285 KB: la portada con el resultado, la tabla
+del estudio, el informe gráfico y los cuatro episodios navegables. Se construye **solo con lo
+que viaja en el repositorio** —el CSV, los episodios de ejemplo y la sonda de dificultad— más un
+episodio por reglas que se corre al vuelo y es determinista por semilla. No toca `runs/` ni llama
+a ningún modelo, así que sale igual en cualquier clon. `tests/test_sitio.py` vuelve a calcular
+las cifras de la portada desde el CSV y falla si el HTML dice otra cosa: la página publicada no
+puede adelantar un resultado que los datos no respalden.
 
 Para correr episodios con el defensor LLM de verdad sí hace falta una clave de
 [build.nvidia.com](https://build.nvidia.com/models) (ver [Instalar](#instalar)).
@@ -81,6 +95,8 @@ Para correr episodios con el defensor LLM de verdad sí hace falta una clave de
 | [`docs/datos/episodios.csv`](docs/datos/episodios.csv) | **Una fila por episodio corrido**: el respaldo de las cifras, porque `runs/` no está en git |
 | [`docs/datos/episodios_ejemplo/`](docs/datos/episodios_ejemplo) | Cuatro episodios completos en JSONL, para ver el replay sin tener que correr nada |
 | [`docs/fase2_docker.md`](docs/fase2_docker.md) | El mini cyber range en Docker: **diseño, sin construir**, y por qué no conviene construirlo todavía |
+| [`docs/datos/agresividad_200.json`](docs/datos/agresividad_200.json) | La sonda de dificultad de la fase 1, para que el informe gráfico se arme en un clon limpio |
+| [`src/sandbox2v1/eval/sitio.py`](src/sandbox2v1/eval/sitio.py) | Genera [el sitio público](https://sandbox-2v1.vercel.app) desde lo que viaja en el repositorio |
 | [`CLAUDE.md`](CLAUDE.md) | Convenciones de trabajo |
 
 Las cifras de `docs/modelos_nvidia.md` se vuelven a medir con las sondas de la misma carpeta:
@@ -232,6 +248,29 @@ tenga algo que reproducir en un clon limpio.
 
 `tests/test_export.py` comprueba que las medias publicadas en `docs/resultados.md` salen del
 CSV commiteado, así que si el documento y los datos dejan de coincidir, el CI lo dice.
+
+## El sitio público
+
+[**sandbox-2v1.vercel.app**](https://sandbox-2v1.vercel.app) es el proyecto en una página: el
+resultado, el bucle que se puso a prueba, la tabla del estudio, el informe gráfico y los cuatro
+episodios de ejemplo reproducibles turno a turno. No hay que instalar nada ni tener clave.
+
+`eval/sitio.py` lo genera, y lo hace con una restricción que es la que permite publicarlo sin
+miedo: **se construye solo con lo que viaja en el repositorio**. Las fuentes son tres y se pueden
+auditar —`docs/datos/episodios.csv`, los cuatro JSONL de `docs/datos/episodios_ejemplo/` y la
+sonda de dificultad `docs/datos/agresividad_200.json`— más un episodio con el defensor por
+reglas que se corre al vuelo, que no gasta API y es determinista por semilla. No lee `runs/`, que
+solo existe en un portátil, y no llama a ningún modelo.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.sitio   # escribe sitio/, 7 páginas, 285 KB
+cd sitio && vercel deploy --prod                           # publicar (requiere la cuenta)
+```
+
+`tests/test_sitio.py` recalcula las cifras de la portada desde el CSV y falla si el HTML dice
+otra cosa; también comprueba que ninguna página filtre una clave o una ruta del portátil, que
+no haya ningún recurso externo —se abren con el wifi apagado— y que los enlaces internos
+apunten a páginas que de verdad se escriben.
 
 ## Instalar
 

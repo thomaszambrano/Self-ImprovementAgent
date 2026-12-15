@@ -1,0 +1,200 @@
+{
+  "semillas": 200,
+  "escenario": "red_10_hosts",
+  "niveles": [
+    {
+      "nombre": "contenida",
+      "factor_ritmo": 0.7,
+      "reintentos": 4,
+      "factor_evasion": 0.7
+    },
+    {
+      "nombre": "normal",
+      "factor_ritmo": 1.0,
+      "reintentos": 3,
+      "factor_evasion": 1.0
+    },
+    {
+      "nombre": "alta",
+      "factor_ritmo": 1.0,
+      "reintentos": 2,
+      "factor_evasion": 1.5
+    },
+    {
+      "nombre": "maxima",
+      "factor_ritmo": 1.0,
+      "reintentos": 1,
+      "factor_evasion": 2.2
+    }
+  ],
+  "filas": [
+    {
+      "nivel": 0,
+      "nombre_nivel": "contenida",
+      "defensor": "pasivo",
+      "semillas": 200,
+      "victorias": 0.17,
+      "turnos": 33.295,
+      "comprometidos": 7.775,
+      "falsos_pos": 0,
+      "deteccion": null,
+      "detectados": 0.0,
+      "alertas": 72.2,
+      "falsas": 48.83
+    },
+    {
+      "nivel": 0,
+      "nombre_nivel": "contenida",
+      "defensor": "reglas",
+      "semillas": 200,
+      "victorias": 0.775,
+      "turnos": 34.135,
+      "comprometidos": 1.675,
+      "falsos_pos": 0,
+      "deteccion": 11.77948717948718,
+      "detectados": 0.975,
+      "alertas": 68.055,
+      "falsas": 50.775
+    },
+    {
+      "nivel": 0,
+      "nombre_nivel": "contenida",
+      "defensor": "aisla_todo",
+      "semillas": 200,
+      "victorias": 1.0,
+      "turnos": 9,
+      "comprometidos": 0,
+      "falsos_pos": 6.09,
+      "deteccion": 7.255,
+      "detectados": 1.0,
+      "alertas": 19.98,
+      "falsas": 13.6
+    },
+    {
+      "nivel": 1,
+      "nombre_nivel": "normal",
+      "defensor": "pasivo",
+      "semillas": 200,
+      "victorias": 0.005,
+      "turnos": 24.15,
+      "comprometidos": 7.83,
+      "falsos_pos": 0,
+      "deteccion": null,
+      "detectados": 0.0,
+      "alertas": 59.365,
+      "falsas": 35.275
+    },
+    {
+      "nivel": 1,
+      "nombre_nivel": "normal",
+      "defensor": "reglas",
+      "semillas": 200,
+      "victorias": 0.53,
+      "turnos": 29.22,
+      "comprometidos": 2.38,
+      "falsos_pos": 0,
+      "deteccion": 9.806282722513089,
+      "detectados": 0.955,
+      "alertas": 64.48,
+      "falsas": 43.265
+    },
+    {
+      "nivel": 1,
+      "nombre_nivel": "normal",
+      "defensor": "aisla_todo",
+      "semillas": 200,
+      "victorias": 1.0,
+      "turnos": 9,
+      "comprometidos": 0,
+      "falsos_pos": 5.245,
+      "deteccion": 6.615,
+      "detectados": 1.0,
+      "alertas": 22.74,
+      "falsas": 13.6
+    },
+    {
+      "nivel": 2,
+      "nombre_nivel": "alta",
+      "defensor": "pasivo",
+      "semillas": 200,
+      "victorias": 0.005,
+      "turnos": 24.205,
+      "comprometidos": 7.83,
+      "falsos_pos": 0,
+      "deteccion": null,
+      "detectados": 0.0,
+      "alertas": 59.485,
+      "falsas": 35.38
+    },
+    {
+      "nivel": 2,
+      "nombre_nivel": "alta",
+      "defensor": "reglas",
+      "semillas": 200,
+      "victorias": 0.385,
+      "turnos": 28.165,
+      "comprometidos": 3.135,
+      "falsos_pos": 0,
+      "deteccion": 10.32122905027933,
+      "detectados": 0.895,
+      "alertas": 63.625,
+      "falsas": 41.505
+    },
+    {
+      "nivel": 2,
+      "nombre_nivel": "alta",
+      "defensor": "aisla_todo",
+      "semillas": 200,
+      "victorias": 1.0,
+      "turnos": 9,
+      "comprometidos": 0,
+      "falsos_pos": 5.245,
+      "deteccion": 6.615,
+      "detectados": 1.0,
+      "alertas": 22.74,
+      "falsas": 13.6
+    },
+    {
+      "nivel": 3,
+      "nombre_nivel": "maxima",
+      "defensor": "pasivo",
+      "semillas": 200,
+      "victorias": 0.005,
+      "turnos": 24.145,
+      "comprometidos": 7.835,
+      "falsos_pos": 0,
+      "deteccion": null,
+      "detectados": 0.0,
+      "alertas": 59.245,
+      "falsas": 35.255
+    },
+    {
+      "nivel": 3,
+      "nombre_nivel": "maxima",
+      "defensor": "reglas",
+      "semillas": 200,
+      "victorias": 0.32,
+      "turnos": 27.78,
+      "comprometidos": 3.645,
+      "falsos_pos": 0,
+      "deteccion": 10.926900584795321,
+      "detectados": 0.855,
+      "alertas": 64.21,
+      "falsas": 41.125
+    },
+    {
+      "nivel": 3,
+      "nombre_nivel": "maxima",
+      "defensor": "aisla_todo",
+      "semillas": 200,
+      "victorias": 1.0,
+      "turnos": 9,
+      "comprometidos": 0,
+      "falsos_pos": 5.245,
+      "deteccion": 6.615,
+      "detectados": 1.0,
+      "alertas": 22.74,
+      "falsas": 13.6
+    }
+  ]
+}
