@@ -137,3 +137,26 @@ def test_el_sitio_no_publica_c2_como_si_le_ganara_a_las_otras(construido):
     html = construido["tabla.html"]
     assert "confundida" in html
     assert "2 por semilla" in html and "10" in html
+
+
+def test_limpiar_no_se_lleva_el_enlace_con_vercel(tmp_path):
+    """`--limpiar` borraba la carpeta entera, `.vercel/` incluido.
+
+    Sin ese enlace `vercel deploy --prod` no falla: crea un proyecto nuevo con otra URL y
+    deja la pagina publicada vieja sin avisar. Paso una vez el 15-dic-2026.
+    """
+    salida = tmp_path / "sitio"
+    salida.mkdir()
+    (salida / ".vercel").mkdir()
+    (salida / ".vercel" / "project.json").write_text('{"projectName":"sandbox-2v1"}')
+    (salida / ".gitignore").write_text("*\n")
+    (salida / "viejo.html").write_text("sobra")
+    (salida / "restos").mkdir()
+
+    sitio.main(["--salida", str(salida), "--limpiar"])
+
+    assert (salida / ".vercel" / "project.json").exists(), "se perdio el enlace con Vercel"
+    assert (salida / ".gitignore").exists()
+    assert not (salida / "viejo.html").exists(), "no limpio lo que sobraba"
+    assert not (salida / "restos").exists()
+    assert (salida / "index.html").exists()

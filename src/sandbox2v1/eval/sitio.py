@@ -602,14 +602,30 @@ def construir(salida: Path = SALIDA_POR_DEFECTO) -> list[Path]:
     return escritas
 
 
+#: Lo que `--limpiar` no toca: el enlace con el proyecto de Vercel y el .gitignore que
+#: mantiene la carpeta fuera del repositorio.
+_NO_BORRAR = frozenset({".vercel", ".gitignore"})
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--salida", default=None, help="carpeta a escribir (por omision sitio/)")
-    p.add_argument("--limpiar", action="store_true", help="borra la carpeta antes de escribir")
+    p.add_argument(
+        "--limpiar",
+        action="store_true",
+        help="borra el contenido de la carpeta antes de escribir (respeta .vercel/)",
+    )
     a = p.parse_args(argv)
     salida = Path(a.salida) if a.salida else SALIDA_POR_DEFECTO
     if a.limpiar and salida.exists():
-        shutil.rmtree(salida)
+        # Borrar la carpeta entera se lleva por delante `.vercel/`, que es lo que la
+        # enlaza con el proyecto de Vercel. Sin ese enlace, `vercel deploy --prod`
+        # no falla: crea un proyecto nuevo con otra URL y la pagina publicada se
+        # queda vieja sin que nadie se entere. Paso una vez; de ahi este rodeo.
+        for hijo in salida.iterdir():
+            if hijo.name in _NO_BORRAR:
+                continue
+            shutil.rmtree(hijo) if hijo.is_dir() else hijo.unlink()
     paginas = construir(salida)
     total = sum(x.stat().st_size for x in paginas)
     corto = salida.relative_to(RAIZ) if salida.is_relative_to(RAIZ) else salida
