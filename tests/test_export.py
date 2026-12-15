@@ -384,3 +384,26 @@ def test_las_dos_lecciones_validas_de_c2_empeoraron_el_episodio_siguiente():
         assert int(eps[1]["hosts_comprometidos"]) > int(eps[0]["hosts_comprometidos"]), (
             f"semilla {semilla}: los hosts comprometidos no empeoraron"
         )
+
+
+def test_el_episodio_0_de_c2_es_a_en_las_doce_semillas():
+    """La coherencia que sostiene el nulo de la fase 4b.
+
+    Con la memoria vacia, el prompt del episodio 0 de C2 es el de A y la cache por hash lo
+    sirve entero, asi que los dos episodios tienen que ser la misma traza. Que se cumpla en
+    las 12 semillas es lo que descarta que el nulo venga de un fallo de montaje; si esta
+    prueba falla, C2 dejo de arrancar desde la misma foto sin memoria y la comparacion con
+    A ya no es la que publica `docs/resultados.md`.
+    """
+    filas = _filas()
+    a = {int(f["semilla"]): f for f in filas if f["experimento"] == "A_sin_memoria"}
+    c2 = {
+        int(f["semilla"]): f
+        for f in filas
+        if f["experimento"] == "C2_patron" and int(f["indice_en_secuencia"]) == 0
+    }
+    assert sorted(c2) == list(range(12))
+    for semilla, fila in c2.items():
+        assert semilla in a, f"A no tiene la semilla {semilla}"
+        distintas = {c: (a[semilla][c], fila[c]) for c in _COLUMNAS_DEL_EPISODIO if a[semilla][c] != fila[c]}
+        assert not distintas, f"semilla {semilla}: C2 ep0 no coincide con A en {distintas}"

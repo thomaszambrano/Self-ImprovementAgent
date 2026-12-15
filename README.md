@@ -48,8 +48,8 @@ La mayor parte del proyecto corre sin llamar a ningún modelo. Tras `uv venv --p
 uv pip install -e ".[dev]"`:
 
 ```bash
-# 1. Las 379 pruebas, sin red y sin clave
-#    (en un clon limpio salen 378 passed, 1 skipped: la que se salta compara el CSV
+# 1. Las 380 pruebas, sin red y sin clave
+#    (en un clon limpio salen 379 passed, 1 skipped: la que se salta compara el CSV
 #     contra los JSONL de runs/, y runs/ no viaja en el repositorio)
 .venv/bin/python -m pytest
 
@@ -344,7 +344,7 @@ los atacantes importe un cliente de red. El único que habla con el exterior es 
 | 2 | Línea base: defensor LLM sin memoria y métricas | **terminada** (8-dic-2026): reglas 60% contra LLM 90% sobre 20 semillas, 0 errores de formato, 91 pruebas pasan |
 | 3 | Bucle de reflexión y memoria (A/B/C) | **terminada** (9-dic-2026): 10 episodios de C en la semilla 3, 10 reflexiones válidas al primer intento, 6 lecciones tras deduplicar, 208 pruebas pasan |
 | 4 | Evaluación: B y C en 6 semillas × 10 episodios, A reusada de la fase 2 | **corrida y cerrada** (10-dic-2026): 180 episodios nuevos (C recorrida tras arreglar el contador de crédito), 0 errores de JSON, 8,6 M de tokens. El resultado va en contra de la hipótesis: la memoria no mejora la detección y la reflexión dispara el triple de falsas alarmas que la memoria cruda. La prueba del techo muestra que el cuello de botella es la reflexión, no el defensor: con una lección escrita a mano el mismo defensor detecta en 3,83 turnos. Todo en [`docs/resultados.md`](docs/resultados.md) |
-| 4b | Segunda vuelta de la reflexión: la lección es un patrón medido (C2) | **corrida y cerrada** (15-dic-2026): la lección pasa a ser una cadena de 1 a 3 alertas que se mide contra el ruido del propio episodio antes de guardarse; se recupera la señal y no la orden; el crédito es de cuatro ejes contra el episodio 0. Rejilla: 12 semillas × 2 episodios, 24 episodios, 253 k tokens de API de verdad (el 83 % de las llamadas las sirvió la caché). **Resultado nulo con la rejilla capaz de detectarlo** (p = 0,500, p mínimo 0,0005): el modelo pasa el filtro en 4 de 44 intentos, así que 10 de las 12 semillas llegaron al episodio 1 sin lección y lo repitieron entero. Hallazgo: existe un patrón válido en el 93-97 % de los episodios y el modelo da con uno el 9 % de las veces. El pre-vuelo (`docs/prevuelo_c2.py`) pasó los seis sellos y no pudo ver esto: su doble hace de modelo ideal. 379 pruebas pasan |
+| 4b | Segunda vuelta de la reflexión: la lección es un patrón medido (C2) | **corrida y cerrada** (15-dic-2026): la lección pasa a ser una cadena de 1 a 3 alertas que se mide contra el ruido del propio episodio antes de guardarse; se recupera la señal y no la orden; el crédito es de cuatro ejes contra el episodio 0. Rejilla: 12 semillas × 2 episodios, 24 episodios, 253 k tokens de API de verdad (el 83 % de las llamadas las sirvió la caché). **Resultado nulo con la rejilla capaz de detectarlo** (p = 0,500, p mínimo 0,0005): el modelo pasa el filtro en 4 de 44 intentos, así que 10 de las 12 semillas llegaron al episodio 1 sin lección y lo repitieron entero. Hallazgo: existe un patrón válido en el 93-97 % de los episodios y el modelo da con uno el 9 % de las veces. El pre-vuelo (`docs/prevuelo_c2.py`) pasó los seis sellos y no pudo ver esto: su doble hace de modelo ideal. 380 pruebas pasan |
 | 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |
 
 ## Configuración

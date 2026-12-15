@@ -418,6 +418,47 @@ intentos. La vara es satisfacible; el modelo no la satisface. Ese hueco —entre
 aprendible» y «este modelo la escribe»— es el hallazgo de la fase 4b, y no se arregla ajustando
 la tubería.
 
+### Contra A, que es la comparación que pide el plan
+
+| Pareja | n | C2 | A | dif | d_z | p |
+|---|---|---|---|---|---|---|
+| 1ª detección del sigiloso (censurada) | 12 | 9,29 | 7,92 | +1,38 | +0,30 | 0,500 |
+| Falsos positivos | 12 | 6,50 | 7,00 | −0,50 | −0,26 | 1,000 |
+| Hosts comprometidos | 12 | 1,50 | 1,25 | +0,25 | +0,43 | 0,500 |
+
+Tampoco separa de A, y el signo de la métrica principal vuelve a ir en contra.
+
+**La coherencia que lo cierra: el episodio 0 de C2 _es_ A, en las 12 semillas.** Comparados
+episodio a episodio sobre turnos, victoria, hosts comprometidos, falsos positivos, turno de
+detección y tokens de entrada y salida, los doce coinciden exactamente. Tiene que ser así por
+diseño —con la memoria vacía el prompt del episodio 0 es el de A y la caché por hash lo sirve
+entero— y que se cumpla es la mejor evidencia de que la tubería está sana y de que el nulo no
+viene de un fallo de montaje.
+
+Puesto junto al resto, el resumen de la fase 4b en una línea es: **C2 degeneró en A en 10 de las
+12 semillas, y en las 2 en que no degeneró, salió peor.**
+
+### La tasa de rechazo, que el plan pide al lado de la tabla
+
+| | Episodios | Lecciones válidas | Rechazo |
+|---|---|---|---|
+| Todos los episodios | 24 | 4 | 83 % |
+| Llamadas al modelo (con el reintento) | 44 | 4 | 91 % |
+| **Episodio 0, la única que alimenta al 1** | **12** | **2** | **83 %** |
+
+`PLAN.md` fijó antes de correr la regla de reportar la métrica principal **sobre todas las
+semillas**, con la memoria vacía incluida, y el subconjunto que sí produjo lección aparte, porque
+quedarse solo con el subconjunto sería escoger las semillas cuyo episodio 0 admitió un buen
+patrón —que pueden ser justo las fáciles—. Las tablas de arriba son sobre las 12. El subconjunto
+son las semillas 8 y 9, y está en la tabla de las dos lecciones válidas: con n = 2 no admite
+prueba, y las dos empeoraron.
+
+Ese riesgo estaba anotado en el plan como el principal de la fase 4b —«que el modelo no encuentre
+ningún patrón que pase la vara y la tasa de rechazo se coma el experimento»— y es exactamente lo
+que pasó. Lo que el plan no anticipó es que se pudiera medir tan barato: la medición del patrón
+rechazado se guarda igual en `motivo`, así que las tres familias de fallo salen de los JSONL sin
+una sola llamada extra.
+
 ### Las dos lecciones que sí pasaron, y las dos hicieron daño
 
 | Semilla | Patrón aprendido | En su propio episodio | En el siguiente |
