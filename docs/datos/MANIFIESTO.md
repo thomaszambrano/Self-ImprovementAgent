@@ -11,14 +11,15 @@ El sha256 es lo que lo hace auditable: demuestra de qué archivo salió cada fil
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.export --verificar
 ```
 
-- Generado: 2026-12-14 19:43 UTC
-- Commit: `1c80e4b`
-- Episodios: 226 en 6 experimentos
+- Generado: 2026-12-15 21:52 UTC
+- Commit: `9ece9cc`
+- Episodios: 250 en 7 experimentos
 
 | Experimento | Episodios | Semillas | Tokens (entrada + salida) |
 | --- | --- | --- | --- |
 | `A_sin_memoria` | 20 | 20 (0-19) | 905.355 |
 | `B_memoria_cruda` | 60 | 6 (0-5) | 4.145.178 |
+| `C2_patron` | 24 | 12 (0-11) | 975.808 |
 | `C_reflexion` | 60 | 6 (0-5) | 3.432.288 |
 | `C_reflexion_v1_contador_roto` | 60 | 6 (0-5) | 3.349.381 |
 | `base_reglas` | 20 | 20 (0-19) | 0 |
@@ -111,6 +112,33 @@ PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.export --verificar
 - `ep_0005_07.jsonl`  `e48a783cd9642f942d28da54f39c81924d48a040ee447dec4a74dc6d4a3ffbd4`
 - `ep_0005_08.jsonl`  `175a3102c4b31bb1a362a7fbe801293663abb167d458c31312272bc9d79832bb`
 - `ep_0005_09.jsonl`  `46475ad432c45a66db27a4ee01f066b20026450f42ac4f3c0fe89288d594234b`
+
+### `C2_patron`
+
+- `ep_0000_00.jsonl`  `667e5d7d9af91f6d1a88067c2f6473944a552dd7fca8f2ef90d1ad52ebd46677`
+- `ep_0000_01.jsonl`  `b2ce58d0e7f49fd9d5554e24152b9e6518c5e4d86942fde2d86dcec2d80b337e`
+- `ep_0001_00.jsonl`  `6786ce56d76d04cd7defbf7b5f6a28f5aaf497c1a868282ee2ea30e6be726d93`
+- `ep_0001_01.jsonl`  `62c614b1fc7a44c698b5e882cf777575ca9acb65f25d50591918dae61610cbf1`
+- `ep_0002_00.jsonl`  `3f0e59018965da9e7d9912827423217f4f92f1322bba2bf42364a7c3b3f9b869`
+- `ep_0002_01.jsonl`  `a8b50e71efbfdf882a79cc1f79e38b51e511e73b68169591edc2bfc4f0c6f3fc`
+- `ep_0003_00.jsonl`  `ed31b9ba13fd6c07cb02d44d814b86a8d7c9869f970153842168868f79b4a38b`
+- `ep_0003_01.jsonl`  `5c788ce50e1651fdb3309312fcae30f3b0abfa3449321874beb1cbadeacaf07c`
+- `ep_0004_00.jsonl`  `f2dd076866dfd67031bbf3eff27d1aecb8afb8a90d6977780b961e2b0ee5d4fd`
+- `ep_0004_01.jsonl`  `a82a081cadd01c0ff597854ecd7ffb098634899ca2e4cfdca5a41425645acccc`
+- `ep_0005_00.jsonl`  `acf491856b7df15798fe96ace162830ca3bdf4ab0011d9c0ebed2fc92e8f7769`
+- `ep_0005_01.jsonl`  `ac54ca4fc9cabf5faf4f20a663ccaf345c1ec53f30c35b3127d10f73a3511231`
+- `ep_0006_00.jsonl`  `0586e0f5fe3a4dea883da354abfb074a92dc08ac636a3c0e78bce5afe650e6ef`
+- `ep_0006_01.jsonl`  `3f98de5745a5f02cf9b434a42f5105c2ce640d15605973405ae143c0cc73315f`
+- `ep_0007_00.jsonl`  `3b76161b70ef51e4c7b6af514006d78bb69a9375c0ffe84ec8aa04e56e38005f`
+- `ep_0007_01.jsonl`  `1410d6a7fe7bd8279b06fe1a088ab6262fa753a9929f9d0b85be76fcf03933b8`
+- `ep_0008_00.jsonl`  `09ed7bef28696d7d58100e31da7cf234c551e9c7537465f865b0e6d8eee2c252`
+- `ep_0008_01.jsonl`  `449079c07f0245c0539143e746dd064c468aa6ddff3f5b1a99272c74615e353a`
+- `ep_0009_00.jsonl`  `47fd472c172383f022914b4d351089ad4ae36aedb27a56c29ddeaf2397618d1f`
+- `ep_0009_01.jsonl`  `56ecc68361ce3492d81806172a8452a792e09281f856bbf0ebab3e8437e78695`
+- `ep_0010_00.jsonl`  `ac93e3ee2012d4530a84be65e672837936988f51dfb554cf4ab1f0d4ccab67ed`
+- `ep_0010_01.jsonl`  `834369fcd09954fb3daa1aaf107ed9faef0ee7fa321998a064e7e624742f28a2`
+- `ep_0011_00.jsonl`  `5589c929dd5fa963db0a37fd99b1886f4325aac0ad067dcf12f746b11be0ca50`
+- `ep_0011_01.jsonl`  `c793ff71d803a3d55e97e21a947cc6bac13e0bc24e4c6cefd4f0465b18534a3f`
 
 ### `C_reflexion`
 

@@ -227,6 +227,7 @@ def portada(datos: dict) -> str:
     c, b, techo = datos["C"], datos["B"], datos["techo"]
     pr = datos["principal"]
     fa = datos["falsas"]
+    c2 = datos["c2"]
     enlaces = "".join(
         f'<a class="enlace-tarjeta" href="{archivo}"><h3>{_esc(titulo)} &rarr;</h3>'
         f"<p>{_esc(pie)}</p></a>"
@@ -261,6 +262,36 @@ def portada(datos: dict) -> str:
 que el modelo escriba la lección se le siembra una escrita a mano, la detección baja a
 <strong>{techo:.2f} turnos</strong> —a menos de dos del piso del propio entorno—. El
 defensor <em>sí</em> sabe usar una buena lección. El cuello de botella es escribirla.</div>
+
+<h2>La segunda vuelta, y dónde se atascó</h2>
+<p>Ese diagnóstico se llevó a una condición nueva. En vez de dejar que el defensor escriba
+la lección en prosa, ahora tiene que escribir un <strong>patrón</strong> —de uno a tres
+eslabones de «esta alerta, en esta subred, y luego esta otra, dentro de tantos turnos»— y
+el patrón se mide contra las alertas del episodio antes de guardarse. Si no acierta más de
+lo que acertaría disparar a bulto en las mismas subredes, se descarta y no se guarda nada.</p>
+<div class="tarjeta">
+  <div class="cifras">
+    {_cifra(f"{c2['ep0']:.2f}", "turnos hasta detectar · episodio 0, sin memoria")}
+    {_cifra(f"{c2['ep1']:.2f}", "los mismos turnos · episodio 1, con la lección", "var(--acento)")}
+    {_cifra(f"{c2['con_leccion']} de {c2['semillas']}", "semillas cuyo patrón pasó el filtro", "var(--gris)")}
+  </div>
+  <p class="nota">El episodio 1 detecta <strong>más tarde</strong>, no antes
+  (p = {c2['p']:.3f}). Y la razón está en la tercera cifra: en
+  {c2['repetidas']} de las {c2['semillas']} semillas el modelo no escribió ningún patrón
+  que pasara el filtro, así que el episodio 1 arrancó con la memoria vacía, su prompt salió
+  idéntico al del episodio 0 y la caché le devolvió la traza entera. Esta vez la rejilla
+  <em>sí</em> daba para detectar un efecto —el p más bajo alcanzable era
+  {c2['p_minima']:.4f}—, así que es un cero de verdad y no un cero por falta de datos.</p>
+</div>
+<div class="aviso"><strong>El hallazgo no es que la idea falle, es dónde falla.</strong> Un
+sondeo sobre los episodios ya corridos muestra que en casi todos <em>existe</em> un patrón
+que pasaría el filtro; el modelo rara vez da con uno. La señal está ahí y es aprendible, y
+lo que falla es escribirla. Los rechazos lo dicen con detalle: casi todos los patrones
+describen el ruido de fondo, o nombran la subred donde vive el atacante en vez de lo que
+hizo. El recuento de patrones rechazados sale de los registros de cada episodio y no del
+CSV, así que vive en
+<a href="{REPO}/blob/main/docs/resultados.md">el documento de resultados</a> y no en esta
+página, donde cada cifra se recalcula al construirla.</div>
 
 <h2>El bucle que se puso a prueba</h2>
 <div class="tarjeta">{diagrama_del_bucle()}
@@ -303,6 +334,33 @@ sha256 de cada registro del que salió. Reconstruir la página entera desde un c
 es un comando y no necesita clave de API.</p>
 """,
     )
+
+
+def bloque_de_c2(filas: list) -> str:
+    """La fase 4b en la pagina de tablas: la unica comparacion valida es la de dentro."""
+    d = _datos_de_c2(filas)
+    return f"""
+<h2>La fase 4b: la condición del patrón</h2>
+<p>C2 cambia la forma de la lección: un patrón de uno a tres eslabones, medido contra las
+alertas del propio episodio antes de guardarse. La rejilla es de {d['semillas']} semillas
+× 2 episodios, que es lo que hace alcanzable un p por debajo de 0,001.</p>
+<table>
+  <thead><tr><th>Métrica</th><th>Episodio 0</th><th>Episodio 1</th><th>p</th>
+  <th>p mínimo alcanzable</th></tr></thead>
+  <tbody><tr><td>1ª detección del sigiloso (censurada en 40)</td>
+  <td>{d['ep0']:.2f}</td><td>{d['ep1']:.2f}</td><td>{d['p']:.3f}</td>
+  <td>{d['p_minima']:.4f}</td></tr></tbody>
+</table>
+<p class="nota"><strong>Por qué esta es la única comparación válida de C2.</strong> En la
+tabla de arriba C2 parece ganar a C y a B en detección, pero esa lectura está confundida
+por el número de episodios: C2 tiene 2 por semilla y C y B tienen 10. En
+{d['repetidas']} de las {d['semillas']} semillas el patrón no pasó el filtro, así que el
+episodio 1 arrancó sin memoria y repitió el episodio 0 entero —misma traza, mismos
+tokens—; la media de C2 es por tanto, en la práctica, la de un defensor sin memoria.
+Comparar eso con la media de una secuencia de diez episodios mide la longitud de la
+secuencia, no la memoria. Emparejado episodio contra episodio dentro de la condición, el
+efecto es nulo y de signo contrario al esperado.</p>
+"""
 
 
 def pagina_de_tablas(por_condicion: dict, datos: dict) -> str:
@@ -358,7 +416,7 @@ tan lejos podía llegar.</p>
 <pre><code>{_esc(pendientes)}</code></pre>
 <p class="nota">Una recta por semilla y la media de esas pendientes, no una recta sobre
 todos los episodios juntos. Si la memoria sirviera, la pendiente de C sería negativa.</p>
-
+{bloque_de_c2(por_condicion["C2_patron"])}
 <h2>Reproducirlo</h2>
 <pre><code>git clone {REPO}
 uv venv --python 3.11 &amp;&amp; uv pip install -e ".[dev]"
@@ -374,6 +432,51 @@ los registros, que pesan 16 MB y no viajan en el repositorio.</p>
 
 
 # --- construccion --------------------------------------------------------------------
+
+
+#: Las columnas que describen lo que paso dentro de un episodio. Si los dos episodios de una
+#: semilla coinciden en todas, es la misma traza: el episodio 1 no recibio leccion, su prompt
+#: salio identico al del 0 y la cache por hash lo devolvio entero.
+_IGUALDAD = (
+    "turnos",
+    "defensor_gana",
+    "hosts_comprometidos",
+    "falsos_positivos",
+    "turno_deteccion",
+    "tokens_entrada",
+    "tokens_salida",
+)
+
+
+def _datos_de_c2(filas: list) -> dict:
+    """Las cifras de la fase 4b, derivadas del CSV y no escritas a mano.
+
+    La unica comparacion valida en C2 es dentro de la condicion —episodio 0 contra episodio
+    1, emparejada por semilla—. Contra C o B esta confundida por el numero de episodios: C2
+    tiene 2 por semilla y C y B tienen 10, y como casi ningun episodio 1 recibio leccion, la
+    media de C2 es en la practica la de un defensor sin memoria.
+    """
+    por_ep = {i: [m for m in filas if m.indice_en_secuencia == i] for i in (0, 1)}
+    cmp_ = comparar({"ep0": por_ep[0], "ep1": por_ep[1]}, "deteccion_sigiloso_censurada")[0]
+
+    por_semilla: dict[int, dict[int, object]] = {}
+    for m in filas:
+        por_semilla.setdefault(m.semilla, {})[m.indice_en_secuencia] = m
+    divergen = [
+        s
+        for s, eps in por_semilla.items()
+        if len(eps) == 2
+        and any(getattr(eps[0], c) != getattr(eps[1], c) for c in _IGUALDAD)
+    ]
+    return {
+        "ep0": cmp_.media_a,
+        "ep1": cmp_.media_b,
+        "p": cmp_.p,
+        "p_minima": cmp_.p_minima,
+        "semillas": len(por_semilla),
+        "con_leccion": len(divergen),
+        "repetidas": len(por_semilla) - len(divergen),
+    }
 
 
 def _datos_de_portada(por_condicion: dict) -> dict:
@@ -401,6 +504,7 @@ def _datos_de_portada(por_condicion: dict) -> dict:
         "n": sum(len(f) for f in por_condicion.values()),
         "tokens": sum(r[k]["tokens_entrada"] + r[k]["tokens_salida"] for k in r) / 1e6,
         "n_archivada": len(por_condicion[archivada]),
+        "c2": _datos_de_c2(por_condicion["C2_patron"]),
     }
 
 
@@ -417,6 +521,7 @@ def construir(salida: Path = SALIDA_POR_DEFECTO) -> list[Path]:
         "B_memoria_cruda",
         "C_reflexion",
         "C_reflexion_v1_contador_roto",
+        "C2_patron",
         "techo_oraculo",
     )
     por_condicion = {n: metricas_de_csv(n) for n in nombres}

@@ -1,4 +1,4 @@
-# Resultados de la fase 4
+# Resultados de las fases 4 y 4b
 
 Todas las cifras salen de los JSONL de `runs/`; ninguna está escrita a mano.
 Reproducir las tablas sin gastar API:
@@ -320,3 +320,152 @@ gastado:
    premiaría exactamente el fallo.
 4. **Cambiar la rejilla a 2 episodios por semilla y 12 a 15 semillas.** Mismo gasto, y el p
    mínimo alcanzable baja de 0,031 a menos de 0,001 (con 12 semillas, 2/2¹² = 0,0005).
+
+
+## 10. Fase 4b: la condición C2, y por qué también sale nula
+
+La sección 9 prescribía cuatro cambios. `C2_patron` los implementa los cuatro:
+
+1. **La lección condiciona sobre lo que varía**: ya no es texto libre sino un patrón de 1 a 3
+   eslabones (`memory/patron.py`), cada uno con tipo de alerta y subred, más `mismo_host` y una
+   separación máxima de turnos. El orden y la ventana temporal entran en el esquema.
+2. **Se recupera la señal y no la orden**: `accion_sugerida` se guarda en la base pero **no**
+   entra al prompt del defensor. Lo que se le inyecta es qué distinguió al atacante.
+3. **El crédito es de cuatro ejes** contra el episodio 0 de la misma semilla, y se archiva la
+   lección que empeore cualquiera de los cuatro (`memory/store_v2.py`).
+4. **La rejilla es de 12 semillas × 2 episodios**, con lo que el p mínimo alcanzable baja de
+   0,031 a 0,0005.
+
+Y, sobre todo, C2 añade una vara: antes de guardarse, el patrón se mide contra las alertas del
+propio episodio (`memory/schema_v2.py`). Tiene que acertar al menos una vez, con precisión ≥
+0,50, y además **al menos el doble de la precisión que daría disparar sobre cualquier host con
+alguna alerta en las mismas subredes que el patrón nombra**. Ese último factor es el que cierra
+el agujero que encontró `docs/sonda_vara.py`: sin él, cualquier patrón que mencionara la subred
+del atacante —que es el mapa fijo del escenario— se llevaba el factor 2 de regalo.
+
+### El resultado
+
+**Nulo, y esta vez no por falta de potencia.** 12 semillas × 2 episodios, 24 episodios, 5
+minutos de reloj. Los registros suman 1.086.000 tokens (976.000 del defensor más 111.000 de
+reflexión), pero 495 de las 599 llamadas (83%) las sirvió la caché por hash, así que el gasto
+real de API fueron **253.000 tokens**. Los JSONL anotan los tokens de la respuesta aunque venga
+de caché; es justo lo que hace que dos episodios replicados parezcan haber costado lo mismo.
+
+| Métrica | Episodio 0 | Episodio 1 | dif | d_z | p | p mínimo |
+|---|---|---|---|---|---|---|
+| 1ª detección sigiloso (censurada) | 7,92 | 10,67 | −2,75 | −0,30 | 0,500 | 0,0005 |
+| Hosts comprometidos | 1,25 | 1,75 | −0,50 | −0,43 | 0,500 | 0,0005 |
+| Falsos positivos | 7,00 | 6,00 | +1,00 | +0,26 | 1,000 | 0,0005 |
+
+La columna del p mínimo es la que distingue esto de la fase 4: con 12 semillas la rejilla **sí**
+podía llegar a p < 0,05 en cualquiera de las tres métricas. No llegó. Y las dos primeras filas
+apuntan en contra: el episodio 1 detecta más tarde y deja más hosts comprometidos que el 0.
+
+Cuidado con la comparación fácil contra las otras condiciones. En la tabla general C2 parece
+ganar a C (9,00 contra 12,88) y a B (16,63), pero eso está confundido por el número de
+episodios: C2 tiene 2 por semilla y C y B tienen 10, y como se verá enseguida casi ningún
+episodio 1 de C2 recibió lección, su media es en la práctica la de un defensor sin memoria.
+Esa comparación mide «episodio 0 contra la media de una secuencia de 10», no si la memoria
+sirvió. La comparación válida es la de la tabla de arriba, dentro de la condición.
+
+### Por qué sale nula: el modelo casi nunca pasa la vara
+
+De los 24 episodios, **4 produjeron una lección válida (17%)**; en llamadas al modelo, 4 de 44
+(9%), porque cada reflexión rechazada se reintenta una vez con el motivo del rechazo delante.
+Y de las que de verdad importan al diseño —la del episodio 0, que es la única que alimenta al
+episodio 1— pasaron **2 de 12 semillas**.
+
+En las otras diez, el episodio 1 arranca con la memoria vacía. Su prompt es entonces idéntico al
+del episodio 0 y la caché por hash le devuelve el episodio entero: mismas métricas, mismos
+tokens, misma traza. De ahí que 10 de los 12 pares sean byte-idénticos.
+
+| semilla | ep 0 (det / compr / falsos+) | ep 1 | lección del ep 0 |
+|---|---|---|---|
+| 0 | 21 / 0 / 5 | idéntico (caché) | rechazada |
+| 1 | 15 / 2 / 12 | idéntico (caché) | rechazada |
+| 2 | 11 / 0 / 7 | idéntico (caché) | rechazada |
+| 3 | 2 / 5 / 12 | idéntico (caché) | rechazada |
+| 4 | 2 / 2 / 14 | idéntico (caché) | rechazada |
+| 5 | 3 / 0 / 0 | idéntico (caché) | rechazada |
+| 6 | 9 / 0 / 1 | idéntico (caché) | rechazada |
+| 7 | 11 / 0 / 3 | idéntico (caché) | rechazada |
+| **8** | **2 / 0 / 0** | **3 / 3 / 1** | **válida** |
+| **9** | **8 / 3 / 16** | **nunca / 6 / 3** | **válida** |
+| 10 | 4 / 0 / 1 | idéntico (caché) | rechazada |
+| 11 | 7 / 3 / 13 | idéntico (caché) | rechazada |
+
+Los veinte rechazos caen en tres familias, y las tres dicen algo distinto:
+
+| Familia | Casos | Qué escribió el modelo |
+|---|---|---|
+| Dispara sobre el ruido de fondo | 12 | El patrón se cumple en 1 a 3 hosts y en **ninguno** que el atacante comprometiera. Precisión 0,00. |
+| No dispara nunca | 6 | Patrón tan específico que no se cumple en ningún host del episodio, así que no describe lo que pasó. |
+| Acierta, pero trivialmente | 2 | Precisión 1,00 con 2 aciertos de 2, pero disparar sobre cualquier host con alerta en esas mismas subredes ya daría 0,75, y la vara exige 1,50. |
+
+La tercera familia es la interesante. El motivo que la vara le devuelve al modelo en la semilla 7
+es, textual:
+
+> Acota el patrón por lo que HIZO el atacante, no por donde vive: añade un eslabón o cierra la
+> ventana de turnos
+
+Es decir, el modelo escribe «alertas en la subred de usuarios», que es geografía del escenario,
+no comportamiento del atacante. La vara detecta exactamente eso y se lo dice, y el reintento
+sigue sin corregirlo.
+
+**La brecha que es el resultado.** `docs/sonda_vara.py` midió que en el 93-97% de los episodios
+**existe** un patrón del catálogo que pasa la vara. El modelo encuentra uno en el 9% de sus
+intentos. La vara es satisfacible; el modelo no la satisface. Ese hueco —entre «hay señal
+aprendible» y «este modelo la escribe»— es el hallazgo de la fase 4b, y no se arregla ajustando
+la tubería.
+
+### Las dos lecciones que sí pasaron, y las dos hicieron daño
+
+| Semilla | Patrón aprendido | En su propio episodio | En el siguiente |
+|---|---|---|---|
+| 8 | LOGIN_FALLIDO en usuarios → TRANSFERENCIA_GRANDE en usuarios, hosts distintos, ≤ 2 turnos | precisión 1,00 (trivial 0,25), dispara 1 turno antes de la detección real | detección 2 → 3, hosts comprometidos 0 → 3 |
+| 9 | TRANSFERENCIA_GRANDE en servidores → ESCANEO_RED en servidores, hosts distintos, ≤ 15 turnos | precisión 1,00 (trivial 0,25), dispara 6 turnos antes de la detección real | detección 8 → nunca, hosts comprometidos 3 → 6 |
+
+Las dos se veían inmejorables dentro de la muestra —precisión perfecta, cuatro veces la trivial,
+y disparando antes de que el defensor detectara nada— y las dos empeoraron el episodio
+siguiente. Dos casos no son una tendencia, pero refuerzan el hallazgo de la sección 6: **una
+lección correcta en su episodio puede ser peor que ninguna en el siguiente.** El crédito de
+cuatro ejes habría archivado ambas, pero el crédito se cobra después, y con 2 episodios por
+secuencia no hay un tercero que se beneficie del archivado.
+
+Un agujero concreto de la vara que esto destapa: mide precisión, pero **no exige que el patrón
+dispare antes**. La lección válida de la semilla 1 (episodio 1) tiene `adelanto = −5`: se cumple
+cinco turnos **después** de que el defensor ya había detectado al sigiloso, y aun así pasó. Un
+patrón que solo confirma lo ya sabido no puede ayudar, y la vara lo deja entrar.
+
+### Lo que el pre-vuelo no podía ver
+
+`docs/prevuelo_c2.py` pasó las tres semillas con los seis sellos en verde antes de lanzar: prompt
+renderizado con las subredes dentro, `validar()` contra alertas reales, la lección escrita en la
+tabla `lecciones`, la recuperación en el episodio 1, `accion_sugerida` fuera del prompt, y los
+cuatro ejes de crédito. Y la corrida confirma que esa tubería funciona: en las semillas 8 y 9 el
+episodio 1 recuperó su lección en los turnos 0, 3 y 10, con 483 y 548 caracteres inyectados.
+
+Lo que el pre-vuelo no podía comprobar es lo único que falló. Su doble hace de **modelo ideal**:
+`mejor_patron` elige el mejor patrón del catálogo del propio episodio, por construcción uno que
+pasa la vara. Validó que el camino feliz existe; nunca que el modelo real lo encuentre. La
+lección metodológica es que un pre-vuelo con un doble ideal mide la tubería y da una falsa
+sensación de cobertura sobre la capacidad del modelo, que es justo la variable del experimento.
+
+### Qué cierra y qué abre
+
+- **No tiene sentido repetir C2 con más semillas.** El efecto no es pequeño, es inexistente en
+  10 de 12 semillas porque no hay nada que inyectar. Más semillas compran más episodios
+  idénticos.
+- **Aflojar la vara no es la salida.** Las dos familias mayoritarias de rechazo (18 de 20) son
+  patrones con precisión 0,00 o que no disparan nunca; no son casos limítrofes que un umbral más
+  laxo rescataría. Y la tercera familia es precisamente la que la vara existe para rechazar.
+- **La hipótesis viva es que el problema es de búsqueda, no de formato.** El modelo tiene que
+  inventar el patrón mirando un informe del episodio. Darle en cambio un catálogo de patrones
+  candidatos ya medidos sobre el episodio y pedirle que elija es una tarea de selección, no de
+  generación, y la sonda dice que la respuesta correcta está en ese catálogo el 93-97% de las
+  veces. Eso convierte la pregunta en «¿sabe el modelo reconocer una señal útil cuando la ve?»,
+  que es más barata de responder y más cercana a lo que el techo de la sección 6 ya demostró:
+  el defensor sabe aprovechar una lección buena.
+- **La vara necesita un eje más antes de cualquier corrida nueva**: exigir `adelanto > 0`, que el
+  patrón dispare antes de la detección real. Es un cambio de métrica, así que no se toca sin
+  volver a correr lo que se vaya a comparar.

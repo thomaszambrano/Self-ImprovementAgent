@@ -279,3 +279,108 @@ def test_una_celda_vacia_es_nunca_y_no_el_turno_cero():
     assert m.turno_deteccion == {"sigiloso": None, "ruidoso": 7}
     assert m.turno_primera_confirmacion is None
     assert m.deteccion_sigiloso_censurada == 40, "nunca detectado se censura en el tope"
+
+
+# --- la fase 4b: la condicion C2 ------------------------------------------------------
+
+
+#: Las unicas dos semillas de C2 cuyo episodio 0 produjo un patron que paso la vara de
+#: `memory/schema_v2.py`. En las otras diez el episodio 1 arranco con la memoria vacia.
+SEMILLAS_CON_LECCION = (8, 9)
+
+#: Columnas que describen lo que paso en el episodio. Si dos episodios coinciden en todas,
+#: son la misma traza: el prompt era identico y la cache por hash lo devolvio entero.
+_COLUMNAS_DEL_EPISODIO = (
+    "turnos",
+    "exfiltracion",
+    "defensor_gana",
+    "hosts_comprometidos",
+    "falsos_positivos",
+    "turno_deteccion_sigiloso",
+    "turno_deteccion_ruidoso",
+    "acciones_defensor",
+    "alertas_totales",
+    "tokens_entrada",
+    "tokens_salida",
+)
+
+
+def _c2_por_semilla(filas) -> dict[int, dict[int, dict]]:
+    salida: dict[int, dict[int, dict]] = {}
+    for f in filas:
+        if f["experimento"] == "C2_patron":
+            salida.setdefault(int(f["semilla"]), {})[int(f["indice_en_secuencia"])] = f
+    return salida
+
+
+def test_la_rejilla_de_la_fase_4b_es_12_semillas_por_2_episodios():
+    """12 x 2, que es lo que baja el p minimo alcanzable de 0,031 a 0,0005."""
+    suyas = _c2_por_semilla(_filas())
+    assert sorted(suyas) == list(range(12))
+    assert all(sorted(eps) == [0, 1] for eps in suyas.values())
+
+
+def test_las_cifras_de_la_fase_4b_se_rehacen_desde_el_csv():
+    """Las dos medias que publica la seccion 10 de `docs/resultados.md`.
+
+    El episodio 1 detecta **mas tarde** que el 0, no antes: es el resultado nulo (y de
+    signo contrario al esperado) de la condicion C2.
+    """
+    filas = _filas()
+    por_ep = {
+        i: [f for f in filas if f["experimento"] == "C2_patron" and int(f["indice_en_secuencia"]) == i]
+        for i in (0, 1)
+    }
+
+    def media(suyas):
+        v = [
+            TOPE_TURNOS if f["turno_deteccion_sigiloso"] == "" else int(f["turno_deteccion_sigiloso"])
+            for f in suyas
+        ]
+        return sum(v) / len(v)
+
+    assert media(por_ep[0]) == pytest.approx(7.92, abs=0.01)
+    assert media(por_ep[1]) == pytest.approx(10.67, abs=0.01)
+
+
+def test_las_diez_semillas_sin_leccion_repitieron_el_episodio_entero():
+    """El corazon del hallazgo de la fase 4b, comprobable solo con el CSV.
+
+    Sin leccion que inyectar, el prompt del episodio 1 es identico al del 0 y la cache por
+    hash le devuelve la traza entera: misma deteccion, mismos hosts, **mismos tokens**. Si
+    esta prueba empieza a fallar es porque el modelo empezo a pasar la vara, y entonces las
+    cifras de la seccion 10 ya no describen la corrida.
+    """
+    suyas = _c2_por_semilla(_filas())
+    repetidas = []
+    for semilla, eps in suyas.items():
+        iguales = all(eps[0][c] == eps[1][c] for c in _COLUMNAS_DEL_EPISODIO)
+        if iguales:
+            repetidas.append(semilla)
+        else:
+            assert semilla in SEMILLAS_CON_LECCION, (
+                f"la semilla {semilla} diverge entre sus dos episodios, pero su episodio 0 "
+                "no dejo leccion valida"
+            )
+    assert sorted(repetidas) == [s for s in range(12) if s not in SEMILLAS_CON_LECCION]
+
+
+def test_las_dos_lecciones_validas_de_c2_empeoraron_el_episodio_siguiente():
+    """Las dos semillas que si aprendieron algo detectaron mas tarde y perdieron mas hosts.
+
+    Dos casos no son una tendencia; la prueba esta aqui para que la afirmacion de la
+    seccion 10 no se quede sin respaldo en los datos.
+    """
+    suyas = _c2_por_semilla(_filas())
+    for semilla in SEMILLAS_CON_LECCION:
+        eps = suyas[semilla]
+        det = {
+            i: TOPE_TURNOS
+            if eps[i]["turno_deteccion_sigiloso"] == ""
+            else int(eps[i]["turno_deteccion_sigiloso"])
+            for i in (0, 1)
+        }
+        assert det[1] > det[0], f"semilla {semilla}: la deteccion no empeoro"
+        assert int(eps[1]["hosts_comprometidos"]) > int(eps[0]["hosts_comprometidos"]), (
+            f"semilla {semilla}: los hosts comprometidos no empeoraron"
+        )

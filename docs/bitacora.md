@@ -936,3 +936,64 @@ el vocabulario de subredes disponible cambia de episodio en episodio.
 - Tras cualquier corrida nueva hay que reexportar el CSV **y volver a desplegar**, o la página se
   queda vieja sin avisar. No hay nada automático que lo vigile.
 - C2 sigue construida, pre-volada y sin correr, esperando una palabra.
+
+## 15-dic-2026 · La corrida de C2 y el límite del pre-vuelo
+
+Lanzada `C2_patron` tras un pre-vuelo con los seis sellos en verde: 12 semillas × 2 episodios,
+24 episodios, 976.000 tokens, 317 s. Resultado nulo. Las cifras están en
+`docs/resultados.md` sección 10; aquí van las decisiones.
+
+**La señal de alarma llegó en la segunda línea del log.** La semilla 0 dio dos episodios con
+métricas idénticas, tokens incluidos. Eso no es ruido: con caché por hash, dos episodios
+idénticos significan dos prompts idénticos, y dos prompts idénticos significan que el episodio 1
+no recibió lección. Diagnosticado con la corrida en marcha, antes de gastar las once semillas
+restantes.
+
+**No se tocó nada con la corrida en marcha.** La tentación era aflojar la vara a mitad de
+camino. Cambiar una métrica entre episodios que se van a comparar invalida la comparación
+entera, así que se dejó terminar. Dejarla correr salía casi gratis: de las 599 llamadas
+registradas, 495 (83%) las sirvió la caché, así que el gasto real de API fueron **253.000
+tokens** y no el 1.086.000 que suman los registros (976 k del defensor más 111 k de reflexión).
+Conviene no confundir las dos cifras: los JSONL anotan los tokens de la respuesta aunque venga
+de caché, que es justo lo que hace que dos episodios replicados parezcan haber costado lo mismo.
+
+**Lo que se midió, y la distinción que importa.** El p es 0,50 en detección y en hosts
+comprometidos. Lo decisivo es que el p mínimo alcanzable era 0,0005: a diferencia de la fase 4,
+donde la rejilla de 5 semillas no podía llegar a significancia ni en el mejor caso, aquí la
+rejilla sí podía y no llegó. Es un nulo de verdad, no un nulo por diseño. Y el signo va en
+contra: el episodio 1 detecta más tarde (10,67 contra 7,92).
+
+**Por qué sale nulo.** El modelo pasa la vara en 4 de 44 llamadas (9%). `docs/sonda_vara.py`
+había medido que en el 93-97% de los episodios **existe** un patrón del catálogo que la pasa.
+Esa brecha —entre «hay señal aprendible» y «este modelo la escribe»— es el hallazgo, y no se
+arregla ajustando la tubería. Los veinte rechazos se repartieron en 12 patrones que disparan
+sobre el ruido de fondo con precisión 0,00, 6 que no disparan en ningún host, y 2 que aciertan
+pero trivialmente (nombran la subred, que es el mapa fijo, no la conducta del atacante). Solo
+la tercera familia son casos limítrofes, así que aflojar el umbral no rescataría casi nada.
+
+**La decisión de no repetir con más semillas.** El efecto no es pequeño: es inexistente en 10 de
+12 semillas porque no hay nada que inyectar. Más semillas compran más episodios idénticos. Lo
+que cambiaría el resultado es cambiar la tarea del modelo, no la rejilla.
+
+**El límite del pre-vuelo, que es la lección metodológica.** `docs/prevuelo_c2.py` usa un doble
+que hace de modelo ideal (`mejor_patron` toma el mejor patrón del catálogo del propio episodio).
+Comprobó que el camino feliz existe de punta a punta —y la corrida lo confirma: en las semillas
+8 y 9 el episodio 1 recuperó su lección en los turnos 0, 3 y 10, con 483 y 548 caracteres
+inyectados—, pero nunca pudo comprobar que el modelo real encuentre ese camino. El doble
+sustituye exactamente la variable del experimento. Un pre-vuelo con doble ideal valida tubería y
+da una falsa sensación de cobertura sobre capacidad; queda anotado en `CLAUDE.md` junto al
+comando.
+
+**Un agujero de la vara que la corrida destapó.** Mide precisión pero no exige que el patrón
+dispare *antes*. La lección válida de la semilla 1 tiene `adelanto = −5`: se cumple cinco turnos
+después de que el defensor ya había detectado al sigiloso, y pasó igual. Un patrón que solo
+confirma lo ya sabido no puede ayudar. Arreglarlo es cambiar la métrica, así que no se toca sin
+volver a correr lo que se compare.
+
+**Las dos lecciones que pasaron hicieron daño.** Semilla 8: detección 2 → 3, hosts comprometidos
+0 → 3. Semilla 9: detección 8 → nunca, hosts 3 → 6. Las dos tenían precisión 1,00, cuatro veces
+la trivial, y disparaban antes de la detección real en su propio episodio. Dos casos no son una
+tendencia, pero repiten el patrón de la sección 6: una lección correcta en su episodio puede ser
+peor que ninguna en el siguiente. Hay cuatro pruebas nuevas en `tests/test_export.py` que atan
+estas afirmaciones al CSV, incluida una que comprueba que las diez semillas sin lección
+repitieron el episodio entero columna a columna.

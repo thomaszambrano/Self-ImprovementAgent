@@ -105,3 +105,35 @@ def test_el_informe_no_dice_que_sale_de_runs(construido):
     """`runs/` no viaja en el repositorio: la copia publicada se arma del CSV."""
     assert "generado desde runs/" not in construido["informe.html"]
     assert "docs/datos/" in construido["informe.html"]
+
+
+def test_las_cifras_de_c2_en_el_sitio_salen_del_csv(construido):
+    """Como la prueba de la portada, pero para la fase 4b.
+
+    Las tres cifras que publican la portada y la pagina de tablas —las dos medias del
+    episodio 0 y el 1, y el p emparejado— se recalculan aqui desde el CSV. Si el HTML dice
+    otra cosa, una de las dos esta mal.
+    """
+    from sandbox2v1.eval.export import metricas_de_csv
+
+    filas = metricas_de_csv("C2_patron")
+    por_ep = {i: [m for m in filas if m.indice_en_secuencia == i] for i in (0, 1)}
+    c = comparar({"ep0": por_ep[0], "ep1": por_ep[1]}, "deteccion_sigiloso_censurada")[0]
+    for pagina in ("index.html", "tabla.html"):
+        html = construido[pagina]
+        assert f"{c.media_a:.2f}" in html, pagina
+        assert f"{c.media_b:.2f}" in html, pagina
+        assert f"{c.p:.3f}" in html, pagina
+        assert f"{c.p_minima:.4f}" in html, pagina
+
+
+def test_el_sitio_no_publica_c2_como_si_le_ganara_a_las_otras(construido):
+    """El guardia contra la lectura facil de la tabla.
+
+    C2 sale en la tabla por condicion con la mejor deteccion de todas, y esa cifra esta
+    confundida por el numero de episodios. La pagina tiene que decirlo donde se ve la
+    tabla, no solo en el documento de resultados.
+    """
+    html = construido["tabla.html"]
+    assert "confundida" in html
+    assert "2 por semilla" in html and "10" in html

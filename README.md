@@ -18,7 +18,7 @@ comandos reales ni tráfico fuera del simulador.
 
 ## El resultado, corto
 
-**La respuesta fue que no.** Sobre 226 episodios y 12,2 M de tokens, la reflexión no mejoró la
+**La respuesta fue que no.** Sobre 250 episodios y 13,2 M de tokens, la reflexión no mejoró la
 detección: 12,88 turnos contra los 16,63 de la memoria cruda, con p = 0,219 en la prueba
 emparejada por semilla — no separa. Y disparó el **triple de falsas alarmas** (15,7 contra 4,8;
 ese sí, p = 0,031). Ninguna de las dos condiciones mejora a lo largo de los episodios.
@@ -29,6 +29,16 @@ defensor sí sabe usar una buena lección; **el cuello de botella es escribirla*
 motivó la fase 4b: que la lección deje de ser una frase y pase a ser un patrón que se mide contra
 el ruido del propio episodio antes de guardarse.
 
+**La fase 4b también salió nula, y acotó el problema.** Con el patrón medido, el episodio 1
+detecta *más tarde* que el episodio 0 (10,67 contra 7,92 turnos, p = 0,500) sobre 12 semillas ×
+2 episodios. La razón es que el modelo pasa el filtro en 4 de 44 intentos: en 10 de las 12
+semillas no hubo lección que inyectar, así que el episodio 1 repitió el 0 entero. Esta vez la
+rejilla sí daba para detectar un efecto —el p más bajo alcanzable era 0,0005—, de modo que es un
+cero medido y no un cero por falta de datos. Y un sondeo sobre los episodios ya corridos dice que
+en el 93-97 % de ellos *existe* un patrón que pasaría el filtro: **la señal es aprendible y lo
+que falla es escribirla**, que es una conclusión más estrecha y más útil que «la memoria no
+sirve».
+
 El detalle, con las tablas y lo que estos resultados *no* dicen, está en
 [`docs/resultados.md`](docs/resultados.md).
 
@@ -38,8 +48,8 @@ La mayor parte del proyecto corre sin llamar a ningún modelo. Tras `uv venv --p
 uv pip install -e ".[dev]"`:
 
 ```bash
-# 1. Las 372 pruebas, sin red y sin clave
-#    (en un clon limpio salen 371 passed, 1 skipped: la que se salta compara el CSV
+# 1. Las 378 pruebas, sin red y sin clave
+#    (en un clon limpio salen 377 passed, 1 skipped: la que se salta compara el CSV
 #     contra los JSONL de runs/, y runs/ no viaja en el repositorio)
 .venv/bin/python -m pytest
 
@@ -145,7 +155,19 @@ patrón que se dispare sobre cualquier host con alguna alerta, se descarta. Adem
 señal y no la orden (`accion_sugerida` se guarda pero no entra al prompt) y el crédito se mide en
 cuatro ejes contra el episodio 0 de la propia semilla, archivando lo que empeora cualquiera de
 ellos. Escenario, atacantes, modelo y presupuesto de recuperación son los mismos que en A, B y C.
-Está construida y probada con dobles, pero **todavía no se ha corrido**.
+
+**Corrida el 15-dic-2026, y salió nula.** El episodio 1 detecta más tarde que el 0 (10,67 contra
+7,92 turnos, p = 0,500) con un p mínimo alcanzable de 0,0005, así que la rejilla sí daba para
+detectar un efecto. El motivo es que el filtro casi nunca deja pasar nada: 4 lecciones válidas de
+44 intentos, y solo 2 de las 12 semillas tuvieron lección en el episodio 0, que es la única que
+alimenta al 1. En las otras diez el prompt del episodio 1 salió idéntico al del 0 y la caché por
+hash devolvió la traza entera. Los veinte rechazos se reparten en 12 patrones que disparan sobre
+el ruido de fondo con precisión 0,00, 6 que no se cumplen en ningún host, y 2 que aciertan pero
+nombrando la subred en vez de la conducta. Como `docs/sonda_vara.py` ya había medido que existe
+un patrón válido en el 93-97 % de los episodios, lo que esto acota es que **la señal es
+aprendible y el modelo no la escribe** — y que un pre-vuelo cuyo doble hace de modelo ideal mide
+la tubería y no esa capacidad, que es justo la variable del experimento. Las cifras y las tres
+familias de rechazo están en [`docs/resultados.md`](docs/resultados.md), sección 10.
 
 `docs/sonda_vara.py` contesta sin gastar API las dos preguntas que podían invalidar la
 corrida, sobre los 120 episodios que ya están en `runs/`: la vara se puede cumplir (hay algún
@@ -322,7 +344,7 @@ los atacantes importe un cliente de red. El único que habla con el exterior es 
 | 2 | Línea base: defensor LLM sin memoria y métricas | **terminada** (8-dic-2026): reglas 60% contra LLM 90% sobre 20 semillas, 0 errores de formato, 91 pruebas pasan |
 | 3 | Bucle de reflexión y memoria (A/B/C) | **terminada** (9-dic-2026): 10 episodios de C en la semilla 3, 10 reflexiones válidas al primer intento, 6 lecciones tras deduplicar, 208 pruebas pasan |
 | 4 | Evaluación: B y C en 6 semillas × 10 episodios, A reusada de la fase 2 | **corrida y cerrada** (10-dic-2026): 180 episodios nuevos (C recorrida tras arreglar el contador de crédito), 0 errores de JSON, 8,6 M de tokens. El resultado va en contra de la hipótesis: la memoria no mejora la detección y la reflexión dispara el triple de falsas alarmas que la memoria cruda. La prueba del techo muestra que el cuello de botella es la reflexión, no el defensor: con una lección escrita a mano el mismo defensor detecta en 3,83 turnos. Todo en [`docs/resultados.md`](docs/resultados.md) |
-| 4b | Segunda vuelta de la reflexión: la lección es un patrón medido (C2) | **construida, sin correr** (12-dic-2026): la lección pasa a ser una cadena de 1 a 3 alertas que se mide contra el ruido del propio episodio antes de guardarse; se recupera la señal y no la orden; el crédito es de cuatro ejes contra el episodio 0. Rejilla nueva: 12 semillas × 2 episodios (~0,86 M de tokens, sin lanzar). El camino entero está pre-volado sobre el entorno real sin gastar API (`docs/prevuelo_c2.py`). 364 pruebas pasan |
+| 4b | Segunda vuelta de la reflexión: la lección es un patrón medido (C2) | **corrida y cerrada** (15-dic-2026): la lección pasa a ser una cadena de 1 a 3 alertas que se mide contra el ruido del propio episodio antes de guardarse; se recupera la señal y no la orden; el crédito es de cuatro ejes contra el episodio 0. Rejilla: 12 semillas × 2 episodios, 24 episodios, 253 k tokens de API de verdad (el 83 % de las llamadas las sirvió la caché). **Resultado nulo con la rejilla capaz de detectarlo** (p = 0,500, p mínimo 0,0005): el modelo pasa el filtro en 4 de 44 intentos, así que 10 de las 12 semillas llegaron al episodio 1 sin lección y lo repitieron entero. Hallazgo: existe un patrón válido en el 93-97 % de los episodios y el modelo da con uno el 9 % de las veces. El pre-vuelo (`docs/prevuelo_c2.py`) pasó los seis sellos y no pudo ver esto: su doble hace de modelo ideal. 378 pruebas pasan |
 | 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |
 
 ## Configuración
