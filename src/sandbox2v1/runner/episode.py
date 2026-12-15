@@ -329,6 +329,14 @@ def correr_episodio(
     return metricas
 
 
+def _corto_csv(ruta: Path) -> str:
+    """La ruta del CSV relativa al repositorio, para que el aviso sea copiable."""
+    try:
+        return str(ruta.relative_to(RAIZ))
+    except ValueError:
+        return str(ruta)
+
+
 def cargar_metricas(nombre: str, raiz: Path | None = None) -> list[MetricasEpisodio]:
     """Lee las metricas de los episodios completos de un experimento.
 
@@ -800,6 +808,9 @@ def main(argv: list[str] | None = None) -> None:
                    dest="limite", help="segundos de reloj por episodio; 0 lo desactiva")
     p.add_argument("--tabla", action="store_true",
                    help="no corre nada: rehace la tabla desde los JSONL que ya estan en runs/")
+    p.add_argument("--desde-csv", action="store_true",
+                   help="con --tabla: lee docs/datos/episodios.csv en vez de runs/, para "
+                        "rehacer el estudio sin tener las corridas (un clon limpio no las tiene)")
     p.add_argument("--comparar", action="append", default=None,
                    help="otro experimento a poner en la misma tabla; repetible")
     p.add_argument("--ver", action="store_true",
@@ -828,17 +839,31 @@ def main(argv: list[str] | None = None) -> None:
     if args.tabla:
         # Rehacer la tabla sin volver a correr es la prueba de que los JSONL bastan:
         # ningun numero de la bitacora sale de otro sitio.
+        # `--desde-csv` lee el extracto commiteado. Da exactamente lo mismo que `runs/`
+        # —`tests/test_export.py` lo comprueba resumen a resumen— y es el unico camino para
+        # quien clona el repositorio, porque `runs/` esta en `.gitignore`.
+        if args.desde_csv:
+            from ..eval.export import CSV, metricas_de_csv
+            cargar = lambda n, _r: metricas_de_csv(n)  # noqa: E731
+            donde = _corto_csv(CSV)
+        else:
+            cargar = cargar_metricas
+            donde = "runs/"
         resumenes = []
         for nombre in [cfg.nombre] + list(args.comparar or []):
-            filas = cargar_metricas(nombre, raiz)
+            filas = cargar(nombre, raiz)
             if not filas:
-                print(f"{nombre}: sin episodios completos en runs/, se omite")
+                print(f"{nombre}: sin episodios completos en {donde}, se omite")
                 continue
             r = resumen(filas)
             r["condicion"] = nombre
             resumenes.append(r)
         if not resumenes:
-            raise SystemExit("no hay ningun episodio completo que tabular")
+            raise SystemExit(
+                "no hay ningun episodio completo que tabular"
+                + ("" if args.desde_csv else
+                   "\n(si clonaste el repositorio, `runs/` no viene: prueba --tabla --desde-csv)")
+            )
         print(tabla(resumenes))
         for r in resumenes:
             print(f"\n{r['condicion']}: semillas {r['semillas']}"
@@ -849,7 +874,7 @@ def main(argv: list[str] | None = None) -> None:
             from ..eval.stats import comparar, tabla as tabla_prueba
 
             por_condicion = {
-                nombre: cargar_metricas(nombre, raiz)
+                nombre: cargar(nombre, raiz)
                 for nombre in [cfg.nombre] + list(args.comparar or [])
             }
             por_condicion = {k: v for k, v in por_condicion.items() if v}

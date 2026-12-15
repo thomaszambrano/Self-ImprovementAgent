@@ -228,3 +228,54 @@ def test_un_experimento_sin_episodios_no_sale_en_el_extracto(falso):
     assert export.experimentos() == ["x"]
     texto = (datos / "MANIFIESTO.md").read_text(encoding="utf-8")
     assert "vacio" not in texto
+
+
+# --- el camino de vuelta: del CSV a las metricas -------------------------------------
+
+
+def test_el_csv_rehace_las_mismas_metricas_que_los_jsonl():
+    """Quien clona el repositorio no tiene `runs/`: el CSV tiene que bastar.
+
+    No basta con que el CSV se pueda leer; tiene que dar **el mismo resumen**. Si alguna vez
+    divergen, `--tabla --desde-csv` estaria publicando cifras que no son las del estudio.
+    """
+    from sandbox2v1.eval.export import metricas_de_csv
+    from sandbox2v1.eval.metrics import resumen
+    from sandbox2v1.runner.episode import cargar_metricas
+
+    if not export.DIR_RUNS.exists():
+        pytest.skip("sin runs/ no hay contra que comparar; el CI corre esta mitad en el otro test")
+
+    for nombre in export.experimentos():
+        de_jsonl = cargar_metricas(nombre)
+        if not de_jsonl:
+            continue
+        assert resumen(de_jsonl) == resumen(metricas_de_csv(nombre)), \
+            f"{nombre}: el CSV y los JSONL no dan el mismo resumen"
+
+
+def test_las_cifras_publicadas_salen_del_csv_por_el_camino_del_runner():
+    """La misma comprobacion que `test_las_cifras_de_resultados_se_rehacen_desde_el_csv`,
+    pero por el camino que usa de verdad `--tabla --desde-csv`, que es el que ve quien clona.
+    """
+    from sandbox2v1.eval.export import metricas_de_csv
+    from sandbox2v1.eval.metrics import resumen
+
+    r = {n: resumen(metricas_de_csv(n)) for n in ("B_memoria_cruda", "C_reflexion", "techo_oraculo")}
+    assert r["B_memoria_cruda"]["principal"]["media"] == pytest.approx(16.63, abs=0.01)
+    assert r["C_reflexion"]["principal"]["media"] == pytest.approx(12.88, abs=0.01)
+    assert r["techo_oraculo"]["principal"]["media"] == pytest.approx(3.83, abs=0.01)
+
+
+def test_una_celda_vacia_es_nunca_y_no_el_turno_cero():
+    """El bug que arruinaria la metrica principal: censurar un `None` en 0 en vez de en 40."""
+    from sandbox2v1.eval.export import _desde_csv
+
+    m = _desde_csv({
+        "semilla": "3", "turnos": "40", "exfiltracion": "False", "defensor_gana": "True",
+        "turno_deteccion_sigiloso": "", "turno_deteccion_ruidoso": "7",
+        "turno_primera_confirmacion": "", "latencia_s": "1.5", "desde_cache": "False",
+    })
+    assert m.turno_deteccion == {"sigiloso": None, "ruidoso": 7}
+    assert m.turno_primera_confirmacion is None
+    assert m.deteccion_sigiloso_censurada == 40, "nunca detectado se censura en el tope"

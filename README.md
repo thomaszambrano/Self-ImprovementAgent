@@ -13,6 +13,59 @@ Todo es simulado. Las vulnerabilidades son ficticias (un identificador, una prob
 efecto) y los agentes eligen de un catálogo cerrado de acciones. No hay exploits, payloads,
 comandos reales ni tráfico fuera del simulador.
 
+## El resultado, corto
+
+**La respuesta fue que no.** Sobre 226 episodios y 12,2 M de tokens, la reflexión no mejoró la
+detección: 12,88 turnos contra los 16,63 de la memoria cruda, con p = 0,219 en la prueba
+emparejada por semilla — no separa. Y disparó el **triple de falsas alarmas** (15,7 contra 4,8;
+ese sí, p = 0,031). Ninguna de las dos condiciones mejora a lo largo de los episodios.
+
+Lo interesante es el diagnóstico. Una prueba del techo —sembrar una lección escrita a mano por el
+experimentador— baja la detección a **3,83 turnos**, a 1,8 del piso del propio entorno. El
+defensor sí sabe usar una buena lección; **el cuello de botella es escribirla**. Eso es lo que
+motivó la fase 4b: que la lección deje de ser una frase y pase a ser un patrón que se mide contra
+el ruido del propio episodio antes de guardarse.
+
+El detalle, con las tablas y lo que estos resultados *no* dicen, está en
+[`docs/resultados.md`](docs/resultados.md).
+
+## Pruébalo en 60 segundos, sin clave de API
+
+La mayor parte del proyecto corre sin llamar a ningún modelo. Tras `uv venv --python 3.11 &&
+uv pip install -e ".[dev]"`:
+
+```bash
+# 1. Las 364 pruebas, sin red y sin clave
+.venv/bin/python -m pytest
+
+# 2. 20 episodios completos contra un defensor por reglas: medio segundo, cero tokens
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/base_reglas.yaml
+
+# 3. La tabla del estudio y la prueba estadistica, rehechas desde el CSV commiteado
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/C_reflexion.yaml --tabla --desde-csv \
+    --comparar B_memoria_cruda --comparar A_sin_memoria --prueba
+
+# 4. Un episodio real del defensor LLM, turno a turno, en el navegador
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.replay \
+    docs/datos/episodios_ejemplo/C_reflexion/ep_0000_01.jsonl
+```
+
+El paso 3 merece una nota, porque es la parte de la que más orgulloso estoy del montaje: `runs/`
+pesa 16 MB y está en `.gitignore`, así que quien clona no tiene las corridas. `--desde-csv` rehace
+**las mismas cifras** desde [`docs/datos/episodios.csv`](docs/datos/episodios.csv), y hay una
+prueba que falla si el CSV y los JSONL dejan de dar el mismo resumen. Ninguna cifra publicada
+depende de un disco al que nadie más tiene acceso.
+
+El paso 4 abre el episodio 1 de la semilla 0 de la condición C: se ve la lección que el defensor
+escribió al final del episodio 0, recuperada e inyectada en su prompt, y lo que decidió en cada
+turno. Hay cuatro episodios de ejemplo en
+[`docs/datos/episodios_ejemplo/`](docs/datos/episodios_ejemplo).
+
+Para correr episodios con el defensor LLM de verdad sí hace falta una clave de
+[build.nvidia.com](https://build.nvidia.com/models) (ver [Instalar](#instalar)).
+
 ## Documentos
 
 | Archivo | Qué contiene |
@@ -24,6 +77,7 @@ comandos reales ni tráfico fuera del simulador.
 | [`docs/resultados.md`](docs/resultados.md) | **Los resultados de la fase 4**: la tabla A/B/C, la prueba emparejada, la prueba del techo y qué salió |
 | [`docs/bitacora.md`](docs/bitacora.md) | Qué se hizo, qué se decidió y qué se rompió, por semana |
 | [`docs/datos/episodios.csv`](docs/datos/episodios.csv) | **Una fila por episodio corrido**: el respaldo de las cifras, porque `runs/` no está en git |
+| [`docs/datos/episodios_ejemplo/`](docs/datos/episodios_ejemplo) | Cuatro episodios completos en JSONL, para ver el replay sin tener que correr nada |
 | [`docs/fase2_docker.md`](docs/fase2_docker.md) | El mini cyber range en Docker: **diseño, sin construir**, y por qué no conviene construirlo todavía |
 | [`CLAUDE.md`](CLAUDE.md) | Convenciones de trabajo |
 
@@ -163,21 +217,30 @@ de cada JSONL del que salió. Con el CSV se rehacen las tablas y las pruebas del
 `runs/` y sin llamar a ningún modelo:
 
 ```bash
+PYTHONPATH=src .venv/bin/python -m sandbox2v1.runner.episode \
+    --config configs/experiments/C_reflexion.yaml --tabla --desde-csv \
+    --comparar B_memoria_cruda --prueba                               # el estudio, desde el CSV
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.export             # reescribirlo tras correr
 PYTHONPATH=src .venv/bin/python -m sandbox2v1.eval.export --verificar  # ¿sigue al día?
 ```
+
+Y en [`docs/datos/episodios_ejemplo/`](docs/datos/episodios_ejemplo) hay cuatro episodios
+completos —uno por reglas, uno de A, y los dos primeros de una secuencia de C— para que `replay`
+tenga algo que reproducir en un clon limpio.
 
 `tests/test_export.py` comprueba que las medias publicadas en `docs/resultados.md` salen del
 CSV commiteado, así que si el documento y los datos dejan de coincidir, el CI lo dice.
 
 ## Instalar
 
-Requiere Python 3.11 y una clave de [build.nvidia.com](https://build.nvidia.com/models).
+Requiere Python 3.11. La clave de [build.nvidia.com](https://build.nvidia.com/models) **solo hace
+falta para correr episodios con el defensor LLM**: las pruebas, la línea base por reglas, las
+sondas, el replay y las tablas del estudio funcionan sin ella.
 
 ```bash
 uv venv --python 3.11
 uv pip install -e ".[dev]"
-cp .env.example .env     # y pega tu NVIDIA_API_KEY
+cp .env.example .env     # solo si vas a correr episodios con LLM: pega tu NVIDIA_API_KEY
 ```
 
 Con pip en vez de uv: `python3.11 -m venv .venv && .venv/bin/pip install -e ".[dev]"`.
@@ -217,7 +280,7 @@ los atacantes importe un cliente de red. El único que habla con el exterior es 
 | 2 | Línea base: defensor LLM sin memoria y métricas | **terminada** (8-dic-2026): reglas 60% contra LLM 90% sobre 20 semillas, 0 errores de formato, 91 pruebas pasan |
 | 3 | Bucle de reflexión y memoria (A/B/C) | **terminada** (9-dic-2026): 10 episodios de C en la semilla 3, 10 reflexiones válidas al primer intento, 6 lecciones tras deduplicar, 208 pruebas pasan |
 | 4 | Evaluación: B y C en 6 semillas × 10 episodios, A reusada de la fase 2 | **corrida y cerrada** (10-dic-2026): 180 episodios nuevos (C recorrida tras arreglar el contador de crédito), 0 errores de JSON, 8,6 M de tokens. El resultado va en contra de la hipótesis: la memoria no mejora la detección y la reflexión dispara el triple de falsas alarmas que la memoria cruda. La prueba del techo muestra que el cuello de botella es la reflexión, no el defensor: con una lección escrita a mano el mismo defensor detecta en 3,83 turnos. Todo en [`docs/resultados.md`](docs/resultados.md) |
-| 4b | Segunda vuelta de la reflexión: la lección es un patrón medido (C2) | **construida, sin correr** (12-dic-2026): la lección pasa a ser una cadena de 1 a 3 alertas que se mide contra el ruido del propio episodio antes de guardarse; se recupera la señal y no la orden; el crédito es de cuatro ejes contra el episodio 0. Rejilla nueva: 12 semillas × 2 episodios (~0,8 M de tokens, sin lanzar). 343 pruebas pasan |
+| 4b | Segunda vuelta de la reflexión: la lección es un patrón medido (C2) | **construida, sin correr** (12-dic-2026): la lección pasa a ser una cadena de 1 a 3 alertas que se mide contra el ruido del propio episodio antes de guardarse; se recupera la señal y no la orden; el crédito es de cuatro ejes contra el episodio 0. Rejilla nueva: 12 semillas × 2 episodios (~0,86 M de tokens, sin lanzar). El camino entero está pre-volado sobre el entorno real sin gastar API (`docs/prevuelo_c2.py`). 364 pruebas pasan |
 | 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |
 
 ## Configuración
@@ -235,7 +298,7 @@ Dos cosas medidas en la fase 0 que conviene saber antes de tocar nada:
 
 | Variable de entorno | Para qué |
 | --- | --- |
-| `NVIDIA_API_KEY` | clave de build.nvidia.com (obligatoria) |
+| `NVIDIA_API_KEY` | clave de build.nvidia.com (solo para episodios con defensor LLM) |
 | `SANDBOX2V1_RPM` | llamadas por minuto que el cliente se permite (30 por defecto) |
 | `SANDBOX2V1_CACHE_DIR` | dónde vive la caché (`.cache/llm` por defecto) |
 | `SANDBOX2V1_SIN_CACHE` | `1` para ignorar la caché al depurar |

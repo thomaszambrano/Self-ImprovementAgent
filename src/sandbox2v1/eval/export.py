@@ -252,3 +252,51 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# --- el camino de vuelta ------------------------------------------------------------
+# El CSV existe para respaldar las cifras, pero mientras nada lo leyera era un respaldo
+# que nadie habia probado. Esto lo convierte en la fuente alterna de verdad: quien clona el
+# repositorio no tiene `runs/` —esta en `.gitignore` y pesa 16 MB— y aun asi puede rehacer
+# la tabla del estudio y la prueba emparejada con `--tabla --desde-csv`.
+
+ENTEROS = (
+    "semilla", "indice_en_secuencia", "agresividad", "turnos", "hosts_comprometidos",
+    "falsos_positivos", "atacantes_detectados", "acciones_defensor", "acciones_invalidas",
+    "errores_de_formato", "alertas_totales", "alertas_falsas", "tokens_entrada",
+    "tokens_salida",
+)
+BOOLEANOS = ("exfiltracion", "defensor_gana", "desde_cache")
+OPCIONALES = ("turno_primera_confirmacion", "demora_confirmar_a_contener")
+
+
+def _desde_csv(fila: dict) -> MetricasEpisodio:
+    """Rehace una fila de metricas desde el CSV. Vacio significa `None`, nunca cero."""
+    d: dict = {}
+    for col in ENTEROS:
+        d[col] = int(fila[col]) if fila.get(col) not in (None, "") else 0
+    for col in OPCIONALES:
+        d[col] = int(fila[col]) if fila.get(col) not in (None, "") else None
+    for col in ("condicion", "defensor", "modelo", "version_prompt"):
+        d[col] = fila.get(col, "")
+    for col in BOOLEANOS:
+        d[col] = str(fila.get(col, "")).strip().lower() in {"true", "1", "si", "sí"}
+    d["latencia_s"] = float(fila["latencia_s"]) if fila.get("latencia_s") not in (None, "") else 0.0
+    # El turno de deteccion vuelve a ser el diccionario que es en `MetricasEpisodio`: la
+    # celda vacia es "nunca lo detecto", que no es lo mismo que detectarlo en el turno 0.
+    d["turno_deteccion"] = {
+        atacante: (int(fila[f"turno_deteccion_{atacante}"])
+                   if fila.get(f"turno_deteccion_{atacante}") not in (None, "") else None)
+        for atacante in ("sigiloso", "ruidoso")
+    }
+    return MetricasEpisodio.model_validate(d)
+
+
+def metricas_de_csv(experimento: str, ruta: Path | None = None) -> list[MetricasEpisodio]:
+    """Las metricas de un experimento leidas del extracto commiteado, no de `runs/`."""
+    ruta = ruta or CSV
+    if not ruta.exists():
+        return []
+    with ruta.open(encoding="utf-8", newline="") as f:
+        return [_desde_csv(fila) for fila in csv.DictReader(f)
+                if fila.get("experimento") == experimento]

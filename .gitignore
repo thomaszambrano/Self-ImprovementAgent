@@ -14,3 +14,6 @@ dist/
 *.sqlite3
 *.db
 .DS_Store
+
+# Replays generados junto a los episodios de ejemplo: se rehacen con eval.replay
+docs/datos/episodios_ejemplo/**/*.html
