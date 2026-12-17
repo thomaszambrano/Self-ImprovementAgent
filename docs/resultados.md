@@ -36,6 +36,14 @@ Y la pregunta de fondo —¿el cuello de botella es la reflexión o el defensor?
 prueba del techo de la sección 6: **es la reflexión.** Con una lección escrita a mano, el mismo
 defensor detecta al sigiloso en 3,8 turnos, a 1,8 turnos del piso del entorno.
 
+**Y la fase 4b, que atacó justo ese cuello de botella, también sale nula** (sección 10). Con la
+lección convertida en un patrón de alertas que se mide contra el ruido del propio episodio antes
+de guardarse, C2 no separa de A: detección 9,29 contra 7,92 turnos, p = 0,500 con un p mínimo
+alcanzable de 0,0005. El motivo no es el formato ni el filtro: el modelo escribe un patrón que
+pasa la vara en 4 de 44 intentos, mientras que un patrón válido *existe* en el 93-97 % de los
+episodios. El estudio termina, entonces, con el cuello de botella acotado un escalón más: no es
+el defensor (sección 6) y no es el esquema de la lección (sección 10), es **escribir** la lección.
+
 ## 2. Qué se corrió
 
 Mismos atacantes, misma red, mismo presupuesto de turnos (40), mismo modelo
@@ -301,10 +309,12 @@ para el rediseño de la reflexión:
 - **Sí tiene sentido rediseñar la reflexión**, porque el techo demuestra que el defensor
   aprovecha una lección buena casi hasta el límite del entorno.
 
-## 9. Qué cambia en la próxima vuelta
+## 9. Qué cambió en la próxima vuelta, que fue la fase 4b
 
-Las tres cosas que el diagnóstico señala, en orden de cuánto cambiarían el resultado por token
-gastado:
+Las cosas que el diagnóstico de la fase 4 señalaba, en orden de cuánto cambiarían el resultado
+por token gastado. Se escribieron antes de correr nada; **las cuatro se construyeron y se
+corrieron como la condición C2**, y la sección 10 dice qué pasó. Quedan aquí tal cual para que
+se vea qué se predijo y qué se midió después.
 
 1. **Cambiar el esquema de la lección para que condicione sobre lo que varía, no sobre lo que
    está siempre.** El tipo de alerta no distingue nada (59 de 60 episodios tienen los seis
@@ -510,3 +520,46 @@ sensación de cobertura sobre la capacidad del modelo, que es justo la variable 
 - **La vara necesita un eje más antes de cualquier corrida nueva**: exigir `adelanto > 0`, que el
   patrón dispare antes de la detección real. Es un cambio de métrica, así que no se toca sin
   volver a correr lo que se vaya a comparar.
+
+
+## 11. Dónde queda el estudio
+
+Esta sección cierra el documento. Lo de abajo no añade ninguna cifra nueva: resume las que ya
+están arriba, cada una con la sección donde se mide.
+
+### Lo que quedó medido
+
+| Pregunta | Respuesta | Dónde |
+|---|---|---|
+| ¿La memoria cruda mejora la defensa? | No. 16,6 turnos de detección contra 9,0 sin memoria | §3 |
+| ¿La reflexión en prosa mejora la defensa? | No. 12,9 turnos, y el triple de falsas alarmas (p = 0,031) | §3, §4 |
+| ¿Aprende dentro de la secuencia? | No. Pendiente de C en detección −0,015 turnos por episodio, p = 1,00 | §5 |
+| ¿El cuello de botella es el defensor? | No. Con una lección sembrada a mano baja a 3,8 turnos, a 1,8 del piso | §6 |
+| ¿Lo arregla volver la lección un patrón medido? | No. 9,29 contra 7,92, p = 0,500 con p mínimo 0,0005 | §10 |
+| ¿Dónde está, entonces? | En escribir la lección: el modelo acierta el 9 % de las veces, y una lección válida existe en el 93-97 % de los episodios | §10 |
+
+Tres resultados negativos y un techo. El valor del estudio no es que la reflexión funcione
+—no funciona— sino que el cuello de botella quedó acotado por eliminación, con una condición
+de control por cada escalón: el entorno (línea base por reglas), el defensor (techo con oráculo),
+el esquema de la lección (C2) y el formato (la vara de discriminación).
+
+### Lo que no se puede concluir de aquí
+
+Está en la sección 7 y sigue vigente entero. En corto: un modelo, un entorno, dos atacantes
+guionizados, vulnerabilidades ficticias y observaciones sin ruido de clasificación. Nada de esto
+dice que la reflexión no sirva en general; dice que no sirvió **así**, y por qué.
+
+### La pregunta que queda viva
+
+Una sola, y está formulada para ser barata: **¿el modelo reconoce una señal útil cuando se la
+ponen delante, aunque no sepa inventarla?** Hoy tiene que mirar un informe del episodio y
+redactar el patrón. Darle en cambio un catálogo de patrones candidatos ya medidos sobre ese
+episodio y pedirle que elija convierte la tarea en selección en vez de generación, y la sonda
+dice que la respuesta correcta está en ese catálogo el 93-97 % de las veces. Si acierta, el
+cuello es la escritura y hay un camino; si tampoco acierta eligiendo, el cuello es el criterio y
+el camino se cierra. Las dos respuestas son publicables y ninguna cuesta más de ~0,3 M de tokens.
+
+No está corrida y **no es necesaria para cerrar este estudio**: es la vuelta siguiente, no una
+pieza que falte en esta. Antes de correrla hay que exigirle a la vara el eje que le falta
+(`adelanto > 0`, el patrón tiene que disparar antes que la detección real), y eso es un cambio
+de métrica: obliga a volver a correr lo que se vaya a comparar.
