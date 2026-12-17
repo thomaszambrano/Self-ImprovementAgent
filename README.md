@@ -1,6 +1,6 @@
 # Sandbox 2v1 con defensor que se automejora
 
-[![pruebas](https://github.com/thomaszambrano/Self-ImprovementAgent/actions/workflows/pruebas.yml/badge.svg)](https://github.com/thomaszambrano/Self-ImprovementAgent/actions/workflows/pruebas.yml)
+[![pruebas](https://github.com/thomaszambrano/Self-ImprovementAgent/actions/workflows/pruebas.yml/badge.svg)](https://github.com/thomaszambrano/Self-ImprovementAgent/actions/workflows/pruebas.yml) [![licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE) [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/release/python-3110/) [![demo en vivo](https://img.shields.io/badge/demo-sandbox--2v1.vercel.app-black.svg)](https://sandbox-2v1.vercel.app)
 
 **[Ver el proyecto funcionando → sandbox-2v1.vercel.app](https://sandbox-2v1.vercel.app)** · el resultado, las tablas y cuatro episodios reales que se reproducen turno a turno en
 el navegador, sin instalar nada.
@@ -15,6 +15,24 @@ tener memoria cruda (B)?
 Todo es simulado. Las vulnerabilidades son ficticias (un identificador, una probabilidad y un
 efecto) y los agentes eligen de un catálogo cerrado de acciones. No hay exploits, payloads,
 comandos reales ni tráfico fuera del simulador.
+
+<details>
+<summary><b>In English</b> — what this repository is, in one paragraph</summary>
+
+A controlled benchmark of self-improvement in LLM agents, in a fully simulated and defensive
+setting: two scripted attackers against one LLM defender on a ~10-host simulated network. After
+each episode the defender writes a lesson, stores it, and retrieves it in the next one. Four arms
+over a fixed seed grid — no memory, raw episode memory, retrieved reflection, and a
+measured-pattern reflection — plus a rules-based floor and a hand-seeded oracle ceiling. **The
+answer is negative, and that is the contribution**: reflection did not improve detection, the
+agent does not improve across episodes, and the ceiling test shows the defender *does* apply a
+good lesson (3.83 turns, 1.8 from the environment's floor). The bottleneck is **writing** the
+lesson: a valid pattern exists in 93-97% of episodes and the model finds one 9% of the time.
+Every figure is recomputed from a committed CSV, so the whole study reproduces from a clean clone
+with no API key. All vulnerabilities are fictional; there is no exploit code, payload, or real
+network traffic anywhere in this repository.
+
+</details>
 
 ## El resultado, corto
 
@@ -345,7 +363,7 @@ los atacantes importe un cliente de red. El único que habla con el exterior es 
 | 3 | Bucle de reflexión y memoria (A/B/C) | **terminada** (9-dic-2026): 10 episodios de C en la semilla 3, 10 reflexiones válidas al primer intento, 6 lecciones tras deduplicar, 208 pruebas pasan |
 | 4 | Evaluación: B y C en 6 semillas × 10 episodios, A reusada de la fase 2 | **corrida y cerrada** (10-dic-2026): 180 episodios nuevos (C recorrida tras arreglar el contador de crédito), 0 errores de JSON, 8,6 M de tokens. El resultado va en contra de la hipótesis: la memoria no mejora la detección y la reflexión dispara el triple de falsas alarmas que la memoria cruda. La prueba del techo muestra que el cuello de botella es la reflexión, no el defensor: con una lección escrita a mano el mismo defensor detecta en 3,83 turnos. Todo en [`docs/resultados.md`](docs/resultados.md) |
 | 4b | Segunda vuelta de la reflexión: la lección es un patrón medido (C2) | **corrida y cerrada** (15-dic-2026): la lección pasa a ser una cadena de 1 a 3 alertas que se mide contra el ruido del propio episodio antes de guardarse; se recupera la señal y no la orden; el crédito es de cuatro ejes contra el episodio 0. Rejilla: 12 semillas × 2 episodios, 24 episodios, 253 k tokens de API de verdad (el 83 % de las llamadas las sirvió la caché). **Resultado nulo con la rejilla capaz de detectarlo** (p = 0,500, p mínimo 0,0005): el modelo pasa el filtro en 4 de 44 intentos, así que 10 de las 12 semillas llegaron al episodio 1 sin lección y lo repitieron entero. Hallazgo: existe un patrón válido en el 93-97 % de los episodios y el modelo da con uno el 9 % de las veces. El pre-vuelo (`docs/prevuelo_c2.py`) pasó los seis sellos y no pudo ver esto: su doble hace de modelo ideal. 380 pruebas pasan |
-| 5 | Extensión: atacante LLM que también reflexiona (opcional) | pendiente |
+| 5 | Extensión: atacante LLM que también reflexiona | **opcional y no abierta.** `PLAN.md` la marca opcional y el propio plan le pone el riesgo al lado: atacantes que aprenden vuelven inestable la medición. El estudio cierra en la 4b, con las seis preguntas contestadas en [`docs/resultados.md`](docs/resultados.md) §11 |
 
 ## Configuración
 
@@ -366,3 +384,33 @@ Dos cosas medidas en la fase 0 que conviene saber antes de tocar nada:
 | `SANDBOX2V1_RPM` | llamadas por minuto que el cliente se permite (30 por defecto) |
 | `SANDBOX2V1_CACHE_DIR` | dónde vive la caché (`.cache/llm` por defecto) |
 | `SANDBOX2V1_SIN_CACHE` | `1` para ignorar la caché al depurar |
+
+
+## Licencia
+
+[MIT](LICENSE). Copyright (c) 2026 Thomas Osorio Zambrano.
+
+Se puede usar, copiar, modificar y redistribuir, incluido en trabajo comercial, conservando el
+aviso de copyright. El software se entrega sin garantía.
+
+Lo que la licencia cubre es el código y la documentación de este repositorio. Las cifras salen de
+corridas propias contra endpoints de NVIDIA y están respaldadas en
+[`docs/datos/episodios.csv`](docs/datos/episodios.csv); cada JSONL tiene su sha256 en
+[`docs/datos/MANIFIESTO.md`](docs/datos/MANIFIESTO.md), así que cualquiera puede comprobar que la
+tabla publicada sale de esos datos y no de otros.
+
+## Cómo citarlo
+
+```bibtex
+@software{osorio2026sandbox2v1,
+  author  = {Osorio Zambrano, Thomas},
+  title   = {Sandbox 2v1: un defensor LLM que se automejora por reflexión},
+  year    = {2026},
+  url     = {https://github.com/thomaszambrano/Self-ImprovementAgent},
+  note    = {Resultado negativo y acotado: el cuello de botella no es aplicar la lección sino
+             escribirla. 250 episodios, 13,2 M de tokens, licencia MIT.}
+}
+```
+
+El antecedente directo es [Reflexion (Shinn et al., 2023)](https://arxiv.org/abs/2303.11366);
+este trabajo lo aplica a defensa de red simulada y lo somete a condiciones de control.

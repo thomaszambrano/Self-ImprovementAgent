@@ -21,3 +21,6 @@ docs/datos/episodios_ejemplo/**/*.html
 # El sitio publico se genera con -m sandbox2v1.eval.sitio; no se commitea.
 sitio/
 .vercel/
+
+# Borrador del post de LinkedIn: material personal, no parte del estudio
+docs/post_linkedin.md
